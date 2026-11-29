@@ -303,6 +303,7 @@
     paintPath([[28, 24], [32, 24], [33, 24], [33, 19], [33, 17], [37, 17], [40, 17], [40, 15], [40, 14]]);
     paintPath([[33, 24], [36, 24], [39, 24]]);
     paintPath([[28, 35], [31, 35]]);
+    paintPath([[23, 24], [23, 27], [21, 27]]);
 
     // 地点
     buildings = [
@@ -312,7 +313,8 @@
       makeBuilding("cinema", "海边电影院", { x: 17, y: 13, w: 5, h: 3, door: [18, 16], draw: drawCinema }),
       makeBuilding("lighthouse", "悄悄话灯塔", { x: 39, y: 9, w: 3, h: 5, door: [40, 14], draw: drawLighthouse }),
       makeBuilding("garden", "心愿花园", { x: 37, y: 20, w: 4, h: 3, door: [39, 23], draw: drawGarden }),
-      makeBuilding("dock", "时光码头", { x: 30, y: 31, w: 3, h: 3, door: [31, 34], draw: drawBooth })
+      makeBuilding("dock", "时光码头", { x: 30, y: 31, w: 3, h: 3, door: [31, 34], draw: drawBooth }),
+      makeBuilding("blessing", "祝福墙", { x: 20, y: 25, w: 3, h: 2, door: [21, 27], draw: drawBlessingWall })
     ];
 
     // 建筑 footprint 不可走
@@ -693,6 +695,7 @@
     showToast(isEdit ? "改好了" : "欢迎上岛，" + name);
     startPresenceSync();
     syncIsland();
+    updateChatVisibility();
   }
 
   function bindCreator() {
@@ -738,8 +741,10 @@
       saveActive();
       rebuildIslanders();
       startPresenceSync();
+      updateChatVisibility();
     } else {
       stopPresenceSync();
+      updateChatVisibility();
       showCreator(null);
     }
   }
@@ -765,6 +770,7 @@
       '<div class="char-list">' + rows + "</div>" +
       '<div class="char-create-row"><button class="pixel-btn" type="button" id="char-add">＋ 新建一个角色</button>' +
       (current ? '<button class="pixel-btn" type="button" id="char-edit">改名字 / 换样子</button>' : "") +
+      (current ? '<button class="pixel-btn" type="button" id="char-social">好友 / 私信</button>' : "") +
       "</div>" +
       '<p class="chars-note">' + (remotes.length ? "岛上现在还有 " + remotes.length + " 个角色在线。" : "岛上暂时只有你，对方上岛后就能互相看见。") + " 不是当前角色的角色会自己在岛上散步。</p>" +
       '<div class="bag-section" id="bag-section"><p class="bag-empty">正在翻储物袋…</p></div></div>';
@@ -776,6 +782,8 @@
 
     var add = byId("char-add");
     if (add) add.addEventListener("click", function () { closePanel(); showCreator(null); });
+    var socialBtn = byId("char-social");
+    if (socialBtn) socialBtn.addEventListener("click", function () { openPanel("social"); });
     var edit = byId("char-edit");
     if (edit) edit.addEventListener("click", function () {
       var profile = activeProfile();
@@ -985,7 +993,8 @@
       facing: player.facing,
       walking: player.walking ? 1 : 0,
       sailing: player.sailing ? 1 : 0,
-      since: syncSince
+      since: syncSince,
+      chatSince: chatSince
     };
   }
 
@@ -1007,6 +1016,8 @@
       applyRemotes(data.characters || []);
       if (typeof data.cursor === "number") syncSince = data.cursor;
       (data.events || []).forEach(handleRemoteEvent);
+      applyChatMessages(data.chat || []);
+      if (typeof data.chatCursor === "number") chatSince = data.chatCursor;
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -1049,6 +1060,53 @@
     if (!interaction) return null;
     var list = remotes.filter(function (remote) { return remote.session === interaction.partnerSession; });
     return list.length ? list[0] : null;
+  }
+
+  async function addFriend(remote) {
+    if (!remote) return;
+    var profile = activeProfile();
+    if (!profile) return;
+    hideEmoteMenu();
+    if (!(await apiCheck())) { showToast("本地预览不能加好友", true); return; }
+    try {
+      var response = await fetch("./api/island/friend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, to: remote.id })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) throw new Error("fail");
+      spawnHearts(remote.x, remote.y - 18, 4);
+      showToast("你和 " + remote.name + " 成为好友了");
+    } catch (error) {
+      showToast("没加成好友，再试一次", true);
+    }
+  }
+
+  async function sendGift(remote) {
+    if (!remote) return;
+    var profile = activeProfile();
+    if (!profile) return;
+    hideEmoteMenu();
+    if (!(await apiCheck())) { showToast("本地预览不能送礼", true); return; }
+    try {
+      var response = await fetch("./api/island/gift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, to: remote.id })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "no_item") showToast("储物袋里没有能送的东西，先去海上钓鱼");
+        else showToast("礼物没送出去，再试一次", true);
+        return;
+      }
+      playerData = data.player || playerData;
+      spawnHearts(remote.x, remote.y - 18, 5);
+      showToast("送给 " + remote.name + " 一个" + data.item.name + "（好感 +6）");
+    } catch (error) {
+      showToast("礼物没送出去，再试一次", true);
+    }
   }
 
   function handleRemoteEvent(event) {
@@ -1177,6 +1235,14 @@
     var menu = byId("emote-menu");
     if (!menu) return;
     menu.addEventListener("click", function (event) {
+      if (!emoteTarget) return;
+      var socialButton = event.target.closest ? event.target.closest("[data-social]") : null;
+      if (socialButton) {
+        var action = socialButton.getAttribute("data-social");
+        if (action === "friend") addFriend(emoteTarget);
+        else if (action === "gift") sendGift(emoteTarget);
+        return;
+      }
       var button = event.target.closest ? event.target.closest("[data-emote]") : null;
       if (button) {
         sendEmote(button.getAttribute("data-emote"));
@@ -1725,6 +1791,40 @@
     rect(c, x + 7, y + h - 19, 18, 3, PAL.wood3);
     rect(c, x + 8, y + h - 21, 2, 3, PAL.wood2);
     rect(c, x + 22, y + h - 21, 2, 3, PAL.wood2);
+  }
+
+  function drawBlessingWall(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 10, w - 4, 8, "rgba(75,58,58,.18)");
+    // 石墙
+    rect(c, x + 2, y + 10, w - 4, h - 16, "#CDBBA1");
+    rect(c, x + 2, y + 10, w - 4, 2, "#E0CFB6");
+    for (var i = 0; i < 4; i++) rect(c, x + 6 + i * 10, y + 16, 8, 1, "#B9A78F");
+    rect(c, x + 2, y + 24, w - 4, 2, "#B9A78F");
+    // 木顶
+    rect(c, x + 1, y + 4, w - 2, 7, PAL.brown);
+    rect(c, x + 1, y + 4, w - 2, 2, PAL.wood3);
+    rect(c, x + 4, y + 1, 3, 4, PAL.brown2);
+    rect(c, x + w - 7, y + 1, 3, 4, PAL.brown2);
+    // 便签
+    var notes = [
+      [x + 7, y + 13, PAL.pink],
+      [x + 19, y + 12, PAL.gold],
+      [x + 31, y + 14, "#CFE6C4"],
+      [x + 11, y + 20, PAL.paper],
+      [x + 27, y + 20, "#CFE8F0"]
+    ];
+    notes.forEach(function (n) {
+      rect(c, n[0], n[1], 7, 5, n[2]);
+      rect(c, n[0] + 1, n[1] + 1, 5, 1, "rgba(75,58,58,.25)");
+      rect(c, n[0] + 1, n[1] + 3, 4, 1, "rgba(75,58,58,.25)");
+    });
+    // 小爱心
+    rect(c, x + w / 2 - 2, y + 8, 4, 3, PAL.rose);
   }
 
   function drawSign(c, b) {
@@ -3413,6 +3513,205 @@
       '<p class="shell-count">贝壳 ' + count + " / 3</p>";
   }
 
+  /* ------------------------------ 祝福墙 -------------------------------- */
+
+  async function renderBlessings(body) {
+    var token = ++panelToken;
+    body.innerHTML = '<p class="panel-note">正在看墙上的话…</p>';
+    var api = await apiCheck();
+    var list = [];
+    if (api) {
+      try {
+        var data = await apiGet("/island/blessings");
+        list = data.blessings || [];
+      } catch (error) {}
+    }
+    if (token !== panelToken || !state.panelOpen) return;
+
+    var profile = activeProfile();
+    var mine = profile ? list.filter(function (item) { return item.character === profile.id; })[0] : null;
+
+    body.innerHTML = '<div class="bless-wall">' +
+      '<p class="bless-intro">每个人都能在墙上留一句话，写上就会显示是谁写的；同一个人写新的会替换掉旧的。</p>' +
+      (profile ? '<div class="bless-own">' +
+        '<textarea id="bless-text" maxlength="120" placeholder="给岛上的人写一句祝福…">' + esc(mine ? mine.text : "") + "</textarea>" +
+        '<div class="bless-own-row"><span class="bless-count">' + (mine ? "已经写过一句，再写会替换" : "每个角色一句") + "</span>" +
+        '<button class="pixel-btn small" type="button" id="bless-save">' + (mine ? "改一句" : "贴上去") + "</button></div></div>" : "") +
+      '<div class="bless-list">' +
+        (list.length ? list.map(function (item) {
+          return '<div class="bless-note"><canvas class="bless-avatar" data-bless-preview="' + esc(item.character) + '" width="32" height="44"></canvas>' +
+            '<div class="bless-content"><p class="bless-author">' + esc(item.name) + " · " + esc(relativeTime(item.at)) + "</p>" +
+            '<p class="bless-text">' + esc(item.text) + "</p></div></div>";
+        }).join("") : '<p class="bless-empty">墙上还是空的，来写第一句吧。</p>') +
+      "</div></div>";
+
+    list.forEach(function (item) {
+      var canvasEl = body.querySelector('[data-bless-preview="' + item.character + '"]');
+      if (canvasEl) paintAvatarCanvas(canvasEl, item.gender, item.lookId);
+    });
+
+    var save = byId("bless-save");
+    if (save) {
+      save.addEventListener("click", async function () {
+        var textEl = byId("bless-text");
+        var text = String(textEl.value || "").trim().slice(0, 120);
+        if (!text) { showToast("先写一句吧"); return; }
+        if (!(await apiCheck())) { showToast("本地预览不能写祝福", true); return; }
+        try {
+          var response = await fetch("./api/island/blessings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ character: profile.id, text: text })
+          });
+          var result = await response.json().catch(function () { return null; });
+          if (!response.ok || !result || !result.ok) throw new Error("fail");
+          showToast("写好了");
+          renderBlessings(body);
+        } catch (error) {
+          showToast("没写上去，再试一次", true);
+        }
+      });
+    }
+  }
+
+  /* ------------------------------ 好友 / 私信 ------------------------------ */
+
+  var socialPollTimer = null;
+
+  function clearSocialPoll() {
+    if (socialPollTimer) {
+      clearInterval(socialPollTimer);
+      socialPollTimer = null;
+    }
+  }
+
+  function friendStatusClass(status) {
+    if (status === "island") return "is-online";
+    if (status === "sailing") return "is-sailing";
+    return "is-offline";
+  }
+
+  function friendStatusText(status) {
+    if (status === "island") return "在岛上";
+    if (status === "sailing") return "出海";
+    return "已下线";
+  }
+
+  async function renderSocial(body) {
+    clearSocialPoll();
+    var profile = activeProfile();
+    if (!profile) return;
+    body.innerHTML = '<p class="panel-note">正在翻好友列表…</p>';
+    var friends = [];
+    if (await apiCheck()) {
+      try {
+        var data = await apiGet("/island/social?character=" + encodeURIComponent(profile.id));
+        friends = data.friends || [];
+      } catch (error) {}
+    }
+    if (!state.panelOpen || !byId("social-refresh")) {
+      // panel may have been closed; still render below
+    }
+    var rows = friends.map(function (friend) {
+      return '<div class="friend-row" data-friend="' + esc(friend.id) + '">' +
+        '<canvas class="friend-avatar" data-friend-preview="' + esc(friend.id) + '" width="38" height="52"></canvas>' +
+        '<div class="friend-meta"><span class="friend-name">' + esc(friend.name) + "</span>" +
+        '<span class="friend-sub">' + (friend.lastMessage ? esc(friend.lastMessage) : "还没有私信，打个招呼吧") + "</span></div>" +
+        '<span class="friend-status ' + friendStatusClass(friend.status) + '">' + friendStatusText(friend.status) + "</span>" +
+        '<span class="friend-favor">好感 ' + Math.round(friend.favor) + "</span></div>";
+    }).join("");
+
+    body.innerHTML = '<div class="social-wrap">' +
+      '<div class="members-head"><span class="members-count">好友 ' + friends.length + " 个</span>" +
+      '<button class="pixel-btn small" type="button" id="social-refresh">刷新</button></div>' +
+      (rows ? '<div class="friend-list">' + rows + "</div>" : '<p class="social-empty">还没有好友。<br>在岛上点对方的角色，选「加好友」，就能在这里看到 TA 和私信了。</p>') +
+      '<p class="members-note">互动、送礼都会增加你们之间的好感度；点击好友可以私信。</p></div>';
+
+    friends.forEach(function (friend) {
+      var canvasEl = body.querySelector('[data-friend-preview="' + friend.id + '"]');
+      if (canvasEl) paintAvatarCanvas(canvasEl, friend.gender, friend.lookId);
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-friend]"), function (row) {
+      row.addEventListener("click", function () {
+        var friend = friends.filter(function (item) { return item.id === row.getAttribute("data-friend"); })[0];
+        if (friend) renderDm(body, friend);
+      });
+    });
+    var refresh = byId("social-refresh");
+    if (refresh) refresh.addEventListener("click", function () { renderSocial(body); });
+  }
+
+  function paintDmMessages(container, messages, myId) {
+    if (!container) return;
+    if (!messages.length) {
+      container.innerHTML = '<p class="dm-msg is-empty">还没有消息，先说点什么吧。</p>';
+      return;
+    }
+    container.innerHTML = "";
+    messages.forEach(function (message) {
+      var bubble = document.createElement("div");
+      bubble.className = "dm-msg " + (message.from === myId ? "is-mine" : "is-theirs");
+      bubble.textContent = message.text;
+      container.appendChild(bubble);
+    });
+    container.scrollTop = container.scrollHeight;
+  }
+
+  async function renderDm(body, friend) {
+    clearSocialPoll();
+    var profile = activeProfile();
+    if (!profile || !friend) return;
+    body.innerHTML = '<p class="panel-note">正在打开和 ' + esc(friend.name) + " 的私信…</p>";
+
+    body.innerHTML = '<div class="dm-wrap">' +
+      '<div class="dm-head"><button class="pixel-btn small" type="button" id="dm-back">◀ 好友</button>' +
+      '<span class="dm-title">' + esc(friend.name) + " · 好感 " + Math.round(friend.favor) + "</span></div>" +
+      '<div class="dm-log" id="dm-log"></div>' +
+      '<form class="dm-form" id="dm-form"><input id="dm-input" type="text" maxlength="140" placeholder="给 " + esc(friend.name) + " 说点什么…" autocomplete="off">' +
+      '<button class="pixel-btn small" type="submit">发送</button></form></div>';
+
+    async function loadMessages() {
+      if (!state.panelOpen) return;
+      try {
+        var data = await apiGet("/island/dm?character=" + encodeURIComponent(profile.id) + "&friend=" + encodeURIComponent(friend.id));
+        var log = byId("dm-log");
+        if (!log) return;
+        paintDmMessages(log, data.messages || [], profile.id);
+      } catch (error) {}
+    }
+
+    await loadMessages();
+    var back = byId("dm-back");
+    if (back) back.addEventListener("click", function () { renderSocial(body); });
+    var form = byId("dm-form");
+    if (form) {
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var input = byId("dm-input");
+        var text = String(input.value || "").trim().slice(0, 140);
+        if (!text) return;
+        input.value = "";
+        try {
+          var response = await fetch("./api/island/dm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ character: profile.id, to: friend.id, text: text })
+          });
+          var result = await response.json().catch(function () { return null; });
+          if (!response.ok || !result || !result.ok) throw new Error("fail");
+          await loadMessages();
+        } catch (error) {
+          input.value = text;
+          showToast("私信没发出去，再试一次", true);
+        }
+      });
+    }
+    socialPollTimer = setInterval(function () {
+      if (!state.panelOpen) { clearSocialPoll(); return; }
+      loadMessages();
+    }, 2500);
+  }
+
   /* ------------------------------ 上岛成员 -------------------------------- */
 
   function relativeTime(timestamp) {
@@ -3471,6 +3770,118 @@
     });
     var refresh = byId("members-refresh");
     if (refresh) refresh.addEventListener("click", function () { renderMembers(body); });
+  }
+
+  /* ------------------------------ 世界聊天 -------------------------------- */
+
+  var chatMessages = [];
+  var chatSince = 0;
+  var chatSeen = {};
+  var chatExpanded = false;
+  var chatBound = false;
+
+  function updateChatVisibility() {
+    var box = byId("world-chat");
+    if (!box) return;
+    box.hidden = !activeProfile();
+  }
+
+  function appendChatMessage(message) {
+    if (!message || !message.id || chatSeen[message.id]) return;
+    chatSeen[message.id] = true;
+    chatMessages.push(message);
+    while (chatMessages.length > 60) chatMessages.shift();
+    renderChatMessages();
+    var latest = byId("chat-latest");
+    if (latest) {
+      latest.textContent = message.type === "chat" ? (message.name + "：" + message.text) : message.text;
+    }
+  }
+
+  function applyChatMessages(list) {
+    (list || []).forEach(appendChatMessage);
+  }
+
+  function renderChatMessages() {
+    var log = byId("chat-log");
+    if (!log) return;
+    if (!chatMessages.length) {
+      log.innerHTML = '<p class="chat-line is-system">还没有人说话。</p>';
+      return;
+    }
+    log.innerHTML = "";
+    chatMessages.slice(-40).forEach(function (message) {
+      var line = document.createElement("p");
+      line.className = "chat-line " + (message.type === "chat" ? "is-chat" : "is-system");
+      if (message.type === "chat") {
+        var name = document.createElement("b");
+        name.textContent = message.name + "：";
+        line.appendChild(name);
+        line.appendChild(document.createTextNode(message.text));
+      } else {
+        line.textContent = message.text;
+      }
+      log.appendChild(line);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setChatExpanded(expanded) {
+    chatExpanded = !!expanded;
+    var box = byId("world-chat");
+    if (!box) return;
+    box.classList.toggle("is-collapsed", !chatExpanded);
+    if (chatExpanded) {
+      renderChatMessages();
+      var input = byId("chat-input");
+      if (input) setTimeout(function () { input.focus(); }, 60);
+    }
+  }
+
+  async function sendChatText(text) {
+    var profile = activeProfile();
+    if (!profile) { showToast("先创建一个角色再说话"); return false; }
+    var value = String(text || "").trim().slice(0, 80);
+    if (!value) return false;
+    if (!(await apiCheck())) { showToast("本地预览不能发世界消息", true); return false; }
+    try {
+      var response = await fetch("./api/island/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, text: value })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (response.status === 429) showToast("说慢一点，一句一句来");
+        else showToast("没发出去，等会儿再试", true);
+        return false;
+      }
+      if (data.message) appendChatMessage(data.message);
+      return true;
+    } catch (error) {
+      showToast("没发出去，等会儿再试", true);
+      return false;
+    }
+  }
+
+  function initChat() {
+    if (chatBound) return;
+    chatBound = true;
+    var toggle = byId("chat-toggle");
+    if (toggle) toggle.addEventListener("click", function () { setChatExpanded(!chatExpanded); });
+    var form = byId("chat-form");
+    if (form) {
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var input = byId("chat-input");
+        if (!input) return;
+        var text = input.value;
+        input.value = "";
+        var ok = await sendChatText(text);
+        if (!ok && input) input.value = text;
+      });
+    }
+    renderChatMessages();
   }
 
   /* ------------------------------ 宠物好感度 ------------------------------ */
@@ -3730,6 +4141,7 @@
 
   function openPanel(id) {
     if (!layer) return;
+    clearSocialPoll();
     hideEmoteMenu();
     state.panelOpen = true;
     panelToken++;
@@ -3759,6 +4171,14 @@
       panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + esc(C.egg || "") + "</p></div>";
       return;
     }
+    if (id === "social") {
+      panelTitle.textContent = "好友 / 私信";
+      return renderSocial(panelBody);
+    }
+    if (id === "blessing") {
+      panelTitle.textContent = "祝福墙";
+      return renderBlessings(panelBody);
+    }
     if (id === "members") {
       panelTitle.textContent = "上岛成员";
       return renderMembers(panelBody);
@@ -3786,6 +4206,7 @@
 
   function closePanel() {
     if (!layer || layer.hidden) return;
+    clearSocialPoll();
     state.panelOpen = false;
     panelToken++;
     layer.hidden = true;
@@ -4328,6 +4749,33 @@
     return { x: ax + off.x, y: ay + off.y };
   }
 
+  function teleportWithCtrl(wx, wy) {
+    if (player.sailing) {
+      showToast("先开回码头上岛，再瞬移");
+      return;
+    }
+    var tx = Math.floor(wx / TILE);
+    var ty = Math.floor(wy / TILE);
+    if (isWater(tileAt(tx, ty))) {
+      showToast("海上不能瞬移");
+      return;
+    }
+    var spot = nearestWalkable(tx, ty, "land");
+    if (!spot) {
+      showToast("这里瞬移不过去");
+      return;
+    }
+    player.x = spot.x * TILE + 8;
+    player.y = spot.y * TILE + 8;
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    spawnHearts(player.x, player.y - 12, 3);
+    updateCamera(1);
+    updateHint();
+    showToast("瞬移到这里");
+  }
+
   function hitBuilding(wx, wy) {
     for (var i = 0; i < buildings.length; i++) {
       var b = buildings[i];
@@ -4371,6 +4819,11 @@
     }
     var emoteMenu = byId("emote-menu");
     if (emoteMenu && !emoteMenu.hidden) hideEmoteMenu();
+
+    if (event.ctrlKey || ctrlDown) {
+      teleportWithCtrl(wx, wy);
+      return;
+    }
 
     var pet = petAt(wx, wy);
     if (pet) {
@@ -4426,6 +4879,7 @@
 
     window.addEventListener("keydown", function (event) {
       var key = event.key;
+      if (key === "Control") ctrlDown = true;
       if (state.panelOpen || state.creatorOpen || interaction) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
@@ -4440,6 +4894,7 @@
 
     window.addEventListener("keyup", function (event) {
       var key = event.key;
+      if (key === "Control") ctrlDown = false;
       if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = false;
       else if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
       else if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
@@ -4448,12 +4903,15 @@
 
     window.addEventListener("blur", function () {
       keys.left = keys.right = keys.up = keys.down = false;
+      ctrlDown = false;
     });
+    canvas.addEventListener("contextmenu", function (event) { event.preventDefault(); });
   }
 
   /* ------------------------------ 主循环 ---------------------------------- */
 
   var lastTime = 0;
+  var ctrlDown = false;
 
   function loop(now) {
     var dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
@@ -4496,6 +4954,8 @@
     var charBtn = byId("btn-character");
     if (charBtn) charBtn.addEventListener("click", function () { openPanel("characters"); });
     bindEmoteMenu();
+    initChat();
+    updateChatVisibility();
     var dockButton = byId("dock-action");
     if (dockButton) dockButton.addEventListener("click", chooseDockAction);
     var fishButton = byId("btn-fish");
@@ -4515,7 +4975,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, sendChat: sendChatText, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

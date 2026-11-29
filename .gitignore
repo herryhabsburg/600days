@@ -40,3 +40,5 @@ data/checkins.json
 *.key
 data/island-members.json
 data/island-players.json
+data/island-social.json
+data/island-blessings.json
