@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FBF6F0">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- 可改：网页标题 -->
+  <title>每日签到 · 600 天</title>
+  <meta name="description" content="胡宇航与张思雅的每日签到：两个人都到了，今天才算齐。">
+  <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
+  <script>document.documentElement.className += " js";</script>
+  <link rel="stylesheet" href="./style.css?v=3">
+</head>
+<body data-page="daily">
+  <header class="site-nav">
+    <a class="nav-brand" href="./index.html">600<span>天</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="打开菜单">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-menu" id="nav-menu" aria-label="页面导航">
+      <a class="nav-link" href="./index.html">首页</a>
+      <a class="nav-link" href="./story.html">我们的故事</a>
+      <a class="nav-link" href="./gallery.html">照片墙</a>
+      <a class="nav-link" href="./videos.html">视频角</a>
+      <a class="nav-link is-active" href="./daily.html">每日签到</a>
+      <a class="nav-link" href="./future.html">未来清单</a>
+      <a class="nav-link" href="./letter.html">想对你说</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 可改：页面标题与说明 -->
+    <header class="page-head">
+      <p class="page-eyebrow">04 / 每日签到</p>
+      <h1 class="page-title">今天，也都在</h1>
+      <p class="page-sub">两个人都点到了，今天才算齐。</p>
+    </header>
+
+    <section class="daily-wrap" id="daily">
+      <p class="daily-date" id="daily-date"></p>
+
+      <div class="daily-cards">
+        <article class="daily-card host" id="daily-host">
+          <div class="daily-head">
+            <span class="daily-avatar" aria-hidden="true">宇</span>
+            <div>
+              <p class="daily-name">胡宇航</p>
+              <p class="daily-status">还没到</p>
+            </div>
+          </div>
+          <button class="daily-btn" type="button" data-who="host">我到了</button>
+          <div class="daily-mood-wrap">
+            <input class="daily-mood-input" type="text" maxlength="40" placeholder="今天的心情…" aria-label="胡宇航今天的心情">
+            <button class="daily-mood-btn" type="button" data-who="host">记下</button>
+          </div>
+        </article>
+
+        <article class="daily-card partner" id="daily-partner">
+          <div class="daily-head">
+            <span class="daily-avatar" aria-hidden="true">思</span>
+            <div>
+              <p class="daily-name">张思雅</p>
+              <p class="daily-status">还没到</p>
+            </div>
+          </div>
+          <button class="daily-btn" type="button" data-who="partner">我到了</button>
+          <div class="daily-mood-wrap">
+            <input class="daily-mood-input" type="text" maxlength="40" placeholder="今天的心情…" aria-label="张思雅今天的心情">
+            <button class="daily-mood-btn" type="button" data-who="partner">记下</button>
+          </div>
+        </article>
+      </div>
+
+      <section class="daily-scene" id="daily-scene" hidden>
+        <div class="scene-discs" aria-hidden="true">
+          <span class="scene-disc host">宇</span>
+          <span class="scene-disc partner">思</span>
+          <span class="scene-heart">♥</span>
+        </div>
+        <p class="scene-title">今天也都在。</p>
+        <p class="scene-moods" id="scene-moods"></p>
+      </section>
+
+      <div class="daily-recent" id="daily-recent" aria-label="最近七天"></div>
+    </section>
+
+    <nav class="page-pager" aria-label="继续看">
+      <a class="pager-link" href="./future.html">下一站 · 未来清单 <span aria-hidden="true">→</span></a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <p>胡宇航 &amp; 张思雅</p>
+    <p>2025.04.09 — 以后</p>
+  </footer>
+
+  <script src="./main.js?v=3" defer></script>
+</body>
+</html>

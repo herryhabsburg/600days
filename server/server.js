@@ -30,6 +30,12 @@ const UPLOADS_JSON = path.join(MEDIA_DIR, "uploads.json");
 const DATA_DIR = path.join(SITE_ROOT, "data");
 const PLANS_JSON = path.join(DATA_DIR, "plans.json");
 const PLANS_SEED = path.join(DATA_DIR, "plans.seed.json");
+const STORIES_JSON = path.join(DATA_DIR, "stories.json");
+const STORIES_SEED = path.join(DATA_DIR, "stories.seed.json");
+const SETTINGS_JSON = path.join(DATA_DIR, "settings.json");
+const SETTINGS_SEED = path.join(DATA_DIR, "settings.seed.json");
+const CHECKINS_JSON = path.join(DATA_DIR, "checkins.json");
+const CHECKINS_SEED = path.join(DATA_DIR, "checkins.seed.json");
 
 const PHOTO_EXT = {
   ".jpg": "image/jpeg",
@@ -93,6 +99,53 @@ function loadUploads() {
 
 function saveUploads(data) {
   writeJson(UPLOADS_JSON, data);
+}
+
+function loadRuntime(file, seedFile, fallback) {
+  if (fs.existsSync(file)) {
+    const data = readJson(file, null);
+    if (data !== null) return data;
+  }
+  const seed = readJson(seedFile, fallback);
+  const value = seed === null || seed === undefined ? fallback : seed;
+  writeJson(file, value);
+  return value;
+}
+
+function loadStories() {
+  const data = loadRuntime(STORIES_JSON, STORIES_SEED, []);
+  return Array.isArray(data) ? data : [];
+}
+
+function saveStories(items) {
+  writeJson(STORIES_JSON, items);
+}
+
+function loadSettings() {
+  const data = loadRuntime(SETTINGS_JSON, SETTINGS_SEED, {});
+  return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+}
+
+function saveSettings(settings) {
+  writeJson(SETTINGS_JSON, settings);
+}
+
+function loadCheckins() {
+  const data = loadRuntime(CHECKINS_JSON, CHECKINS_SEED, {});
+  return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+}
+
+function saveCheckins(all) {
+  writeJson(CHECKINS_JSON, all);
+}
+
+function isValidDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && !isNaN(new Date(String(value) + "T00:00:00").getTime());
+}
+
+function localDateString(date) {
+  const d = date || new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 
 function loadPlans() {
@@ -222,9 +275,12 @@ function handleUpload(req, res) {
       uploaded: true
     };
 
-    const data = loadUploads();
-    data[kind === "photo" ? "photos" : "videos"].push(item);
-    saveUploads(data);
+    const purpose = String(req.headers["x-purpose"] || "");
+    if (purpose !== "hero") {
+      const data = loadUploads();
+      data[kind === "photo" ? "photos" : "videos"].push(item);
+      saveUploads(data);
+    }
     sendJson(res, 200, { ok: true, item: item });
   });
 
@@ -298,6 +354,167 @@ function handlePlansPost(req, res) {
   });
 }
 
+/* ------------------------------- 我们的故事 ------------------------------ */
+
+function storyItems() {
+  return loadStories().slice().sort(function (a, b) {
+    return String(a.date || "").localeCompare(String(b.date || ""));
+  });
+}
+
+function handleStoriesPost(req, res) {
+  readBody(req, 64 * 1024, function (error, body) {
+    if (error) return sendJson(res, 413, { ok: false, error: "body too large" });
+
+    let payload;
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch (parseError) {
+      return sendJson(res, 400, { ok: false, error: "bad json" });
+    }
+
+    const items = loadStories();
+    const action = payload.action;
+
+    if (action === "add") {
+      const date = String(payload.date || "").trim();
+      const title = String(payload.title || "").trim().slice(0, 24);
+      const text = String(payload.text || "").trim().slice(0, 140);
+      if (!isValidDate(date) || !title) {
+        return sendJson(res, 400, { ok: false, error: "invalid story" });
+      }
+      items.push({
+        id: "s" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex"),
+        date: date,
+        title: title,
+        text: text
+      });
+    } else if (action === "remove") {
+      const id = String(payload.id || "");
+      const index = items.findIndex(function (item) { return item.id === id; });
+      if (index < 0) return sendJson(res, 404, { ok: false, error: "not found" });
+      items.splice(index, 1);
+    } else {
+      return sendJson(res, 400, { ok: false, error: "unknown action" });
+    }
+
+    saveStories(items);
+    sendJson(res, 200, { ok: true, items: storyItems() });
+  });
+}
+
+/* ------------------------------ 首页照片设置 ----------------------------- */
+
+function handleSettingsPost(req, res) {
+  readBody(req, 16 * 1024, function (error, body) {
+    if (error) return sendJson(res, 413, { ok: false, error: "body too large" });
+
+    let payload;
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch (parseError) {
+      return sendJson(res, 400, { ok: false, error: "bad json" });
+    }
+
+    const settings = loadSettings();
+
+    if (typeof payload.heroPhoto === "string") {
+      const next = payload.heroPhoto.trim();
+      if (next && !/^media\/uploads\/[A-Za-z0-9._-]+$/.test(next)) {
+        return sendJson(res, 400, { ok: false, error: "bad path" });
+      }
+      if (next) {
+        const filePath = path.resolve(SITE_ROOT, next);
+        if (filePath.indexOf(UPLOAD_ROOT) !== 0 || !fs.existsSync(filePath)) {
+          return sendJson(res, 400, { ok: false, error: "file not found" });
+        }
+      }
+      const previous = settings.heroPhoto || "";
+      settings.heroPhoto = next;
+
+      if (previous && previous !== next) {
+        const oldPath = path.resolve(SITE_ROOT, previous);
+        if (oldPath.indexOf(UPLOAD_ROOT) === 0 && fs.existsSync(oldPath)) {
+          const media = loadUploads();
+          const referenced = media.photos.concat(media.videos).some(function (item) {
+            return item.src === previous;
+          });
+          if (!referenced) fs.unlink(oldPath, function () {});
+        }
+      }
+    }
+
+    saveSettings(settings);
+    sendJson(res, 200, { ok: true, settings: settings });
+  });
+}
+
+/* -------------------------------- 每日签到 ------------------------------- */
+
+function checkinState(date) {
+  const all = loadCheckins();
+  const record = all[date] || {};
+  const recent = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = new Date();
+    day.setDate(day.getDate() - i);
+    const key = localDateString(day);
+    const item = all[key] || {};
+    recent.push({
+      date: key,
+      host: !!(item.host && item.host.done),
+      partner: !!(item.partner && item.partner.done)
+    });
+  }
+  return {
+    ok: true,
+    date: date,
+    host: record.host || null,
+    partner: record.partner || null,
+    both: !!(record.host && record.host.done && record.partner && record.partner.done),
+    recent: recent
+  };
+}
+
+function handleCheckinGet(res, url) {
+  const date = url.searchParams.get("date") || localDateString();
+  if (!isValidDate(date)) return sendJson(res, 400, { ok: false, error: "bad date" });
+  sendJson(res, 200, checkinState(date));
+}
+
+function handleCheckinPost(req, res) {
+  readBody(req, 16 * 1024, function (error, body) {
+    if (error) return sendJson(res, 413, { ok: false, error: "body too large" });
+
+    let payload;
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch (parseError) {
+      return sendJson(res, 400, { ok: false, error: "bad json" });
+    }
+
+    const date = String(payload.date || "").trim();
+    const who = payload.who;
+    const mood = String(payload.mood || "").trim().slice(0, 40);
+
+    if (!isValidDate(date) || (who !== "host" && who !== "partner")) {
+      return sendJson(res, 400, { ok: false, error: "bad request" });
+    }
+
+    const all = loadCheckins();
+    const record = all[date] || {};
+    const previous = record[who] || {};
+    record[who] = {
+      done: true,
+      mood: mood || previous.mood || "",
+      time: previous.time || new Date().toISOString()
+    };
+    all[date] = record;
+    saveCheckins(all);
+    sendJson(res, 200, checkinState(date));
+  });
+}
+
 /* ---------------------------- 本地静态服务 ------------------------------- */
 
 function serveStatic(req, res, url) {
@@ -357,6 +574,30 @@ const server = http.createServer(function (req, res) {
       return handleUpload(req, res);
     }
 
+    if (url.pathname === "/api/stories") {
+      if (req.method === "GET") return sendJson(res, 200, { ok: true, items: storyItems() });
+      if (req.method === "POST") {
+        if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+        return handleStoriesPost(req, res);
+      }
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
+    if (url.pathname === "/api/settings") {
+      if (req.method === "GET") return sendJson(res, 200, { ok: true, settings: loadSettings() });
+      if (req.method === "POST") {
+        if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+        return handleSettingsPost(req, res);
+      }
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
+    if (url.pathname === "/api/checkin") {
+      if (req.method === "GET") return handleCheckinGet(res, url);
+      if (req.method === "POST") return handleCheckinPost(req, res);
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
     if (url.pathname === "/api/plans") {
       if (req.method === "GET") {
         return sendJson(res, 200, { ok: true, items: loadPlans() });
@@ -378,6 +619,9 @@ const server = http.createServer(function (req, res) {
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
 loadPlans();
+loadStories();
+loadSettings();
+loadCheckins();
 
 server.listen(PORT, function () {
   console.log("[600days] 服务已启动：http://127.0.0.1:" + PORT + (SERVE_STATIC ? "（含静态页面，本地预览用）" : ""));

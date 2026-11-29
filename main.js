@@ -31,6 +31,15 @@
     "一起做一本只属于我们的相册",
     "一起过完下一个 600 天"
   ];
+  // 故事页初始内容（首次打开或没有服务器时显示；之后可以在网页上增删）
+  var STORY_SEED = [
+    { date: "2025-04-09", title: "在一起", text: "从这天起，日历上的数字开始有了别的意义。" },
+    { date: "2025-05-20", title: "第一个 520", text: "第一次把喜欢说得很小声，还是被你听见了。" },
+    { date: "2025-08-16", title: "第一次旅行", text: "去了一个不算远的地方，回来的时候觉得心里满了一点。" },
+    { date: "2025-12-31", title: "一起跨年", text: "倒数结束，身边还是你。" },
+    { date: "2026-04-09", title: "一周年", text: "一年很快，快到我还没来得及习惯。" },
+    { date: "2026-11-30", title: "第 600 天", text: "今天之后，还有下一个 600 天。" }
+  ];
   /* ---------------------------------------------------------------------- */
 
   var reduceMotion = window.matchMedia &&
@@ -387,19 +396,37 @@
 
   function apiUrl(path) { return "./api" + path; }
 
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+
+  function todayISO(date) {
+    var d = date || new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+
+  async function probeApi() {
+    try {
+      var response = await fetch(apiUrl("/health"), { cache: "no-store" });
+      state.api = response.ok;
+    } catch (error) {
+      state.api = false;
+    }
+    return state.api;
+  }
+
   async function apiGet(path) {
     var response = await fetch(apiUrl(path), { cache: "no-store" });
     if (!response.ok) throw new Error("HTTP " + response.status);
     return response.json();
   }
 
-  function uploadFile(file, kind, onProgress) {
+  function uploadFile(file, kind, onProgress, purpose) {
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", apiUrl("/upload"));
       xhr.setRequestHeader("Authorization", "Bearer " + getCode());
       xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
       xhr.setRequestHeader("X-Kind", kind);
+      if (purpose) xhr.setRequestHeader("X-Purpose", purpose);
       xhr.upload.onprogress = function (event) {
         if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
       };
@@ -425,6 +452,7 @@
 
   async function uploadFiles(files, kind, done) {
     if (!files || !files.length) return;
+    if (!state.api) await probeApi();
     if (!state.api) {
       toast("本地预览不能上传：先运行 node server/server.js --static，或部署到服务器后再试", "error");
       return;
@@ -666,9 +694,7 @@
       grid.innerHTML = html;
 
       if (countEl) {
-        countEl.textContent = photos.length
-          ? "已添加 " + photos.length + " 张 · 空位 " + placeholderCount + " 个"
-          : "还没有上传照片，下面是可以替换的占位图";
+        countEl.textContent = photos.length ? photos.length + " 张照片" : "还没有照片";
       }
     }
 
@@ -742,14 +768,13 @@
     function emptyTile() {
       return '<button class="video-empty" type="button" data-action="empty-upload">' +
         '<span class="video-empty-icon" aria-hidden="true">▶</span>' +
-        '<span class="video-empty-title">还没有视频</span>' +
-        '<span class="video-empty-sub">点这里添加第一段</span></button>';
+        '<span class="video-empty-title">还没有视频</span></button>';
     }
 
     function render() {
       var videos = state.videos;
       grid.innerHTML = videos.length ? videos.map(videoCard).join("") : emptyTile();
-      if (countEl) countEl.textContent = videos.length ? "共 " + videos.length + " 段视频" : "还没有视频";
+      if (countEl) countEl.textContent = videos.length ? videos.length + " 段视频" : "";
     }
 
     function refresh() {
@@ -1037,6 +1062,402 @@
     }, true);
   }
 
+
+  /* ---------------------------- 首页照片更换 ------------------------------ */
+
+  function initHeroPhoto() {
+    var figure = document.getElementById("hero-photo");
+    if (!figure) return;
+
+    var custom = document.getElementById("hero-photo-custom");
+    var fallback = document.getElementById("hero-photo-default");
+    var changeBtn = $("[data-action='change-hero']", figure);
+    var resetBtn = $("[data-action='reset-hero']", figure);
+    if (!custom || !fallback) return;
+
+    function apply(src) {
+      if (src) {
+        custom.src = src;
+        custom.hidden = false;
+        fallback.hidden = true;
+        if (resetBtn) resetBtn.hidden = false;
+      } else {
+        custom.hidden = true;
+        custom.removeAttribute("src");
+        fallback.hidden = false;
+        if (resetBtn) resetBtn.hidden = true;
+      }
+    }
+
+    function load() {
+      fetch("./api/settings", { cache: "no-store" })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) {
+          if (data && data.ok && data.settings && data.settings.heroPhoto) {
+            apply(data.settings.heroPhoto);
+          }
+        })
+        .catch(function () {});
+    }
+
+    async function save(src) {
+      if (!(await ensureCode("更换首页照片要先输暗号。"))) return;
+      try {
+        var response = await fetch("./api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + getCode() },
+          body: JSON.stringify({ heroPhoto: src })
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        var data = await response.json();
+        if (!data.ok) throw new Error("bad response");
+        apply(data.settings.heroPhoto || "");
+        toast(src ? "首页照片换好了" : "已恢复默认");
+      } catch (error) {
+        toast("保存失败，稍后再试", "error");
+      }
+    }
+
+    if (changeBtn) {
+      changeBtn.addEventListener("click", function () {
+        if (!state.api) probeApi().then(function (ok) {
+          if (!ok) toast("本地预览不能上传：先运行 node server/server.js --static", "error");
+          else pickAndUpload();
+        });
+        else pickAndUpload();
+      });
+    }
+
+    function pickAndUpload() {
+      pickFiles("image/*", false, async function (files) {
+        var file = files[0];
+        if (!file) return;
+        if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+          toast("照片太大（上限 " + MAX_PHOTO_MB + "MB）", "error");
+          return;
+        }
+        if (!(await ensureCode("更换首页照片要先输暗号。"))) return;
+        try {
+          toast("上传中 · 0%");
+          var result = await uploadFile(file, "photo", function (progress) {
+            toast("上传中 · " + Math.round(progress * 100) + "%");
+          }, "hero");
+          await save(result.item.src);
+        } catch (error) {
+          toast("上传失败，稍后再试", "error");
+        }
+      });
+    }
+
+    if (resetBtn) resetBtn.addEventListener("click", function () { save(""); });
+    load();
+  }
+
+  /* ------------------------------- 我们的故事 ------------------------------ */
+
+  function initStories() {
+    var list = document.getElementById("story-list");
+    if (!list) return;
+
+    var form = $(".story-add");
+    var dateInput = $(".story-date");
+    var titleInput = $(".story-title-input");
+    var textInput = $(".story-textarea");
+    var storageKey = "600days-stories";
+    var apiMode = false;
+
+    function seed() {
+      return STORY_SEED.map(function (item, index) {
+        return { id: "seed-" + index, date: item.date, title: item.title, text: item.text };
+      });
+    }
+
+    function sortItems(items) {
+      return items.slice().sort(function (a, b) {
+        return String(a.date || "").localeCompare(String(b.date || ""));
+      });
+    }
+
+    function render(items) {
+      list.innerHTML = sortItems(items || []).map(function (item) {
+        var dateText = String(item.date || "").replace(/-/g, ".");
+        return '<li class="timeline-item reveal is-visible">' +
+          '<button class="story-del" type="button" data-id="' + esc(item.id) + '" aria-label="删除这条故事">×</button>' +
+          '<p class="timeline-date">' + esc(dateText) + "</p>" +
+          '<h2 class="timeline-title">' + esc(item.title || "") + "</h2>" +
+          '<p class="timeline-text">' + esc(item.text || "") + "</p>" +
+          "</li>";
+      }).join("");
+    }
+
+    function localLoad() {
+      try {
+        var raw = localStorage.getItem(storageKey);
+        return raw ? JSON.parse(raw) : [];
+      } catch (error) { return []; }
+    }
+
+    function localSave(items) {
+      try { localStorage.setItem(storageKey, JSON.stringify(items)); } catch (error) {}
+    }
+
+    function load() {
+      fetch("./api/stories", { cache: "no-store" })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) {
+          if (!data || !data.ok || !Array.isArray(data.items)) throw new Error("no api");
+          apiMode = true;
+          state.api = true;
+          render(data.items);
+        })
+        .catch(function () {
+          var items = localLoad();
+          render(items.length ? items : seed());
+        });
+    }
+
+    async function add(payload) {
+      if (apiMode) {
+        var response = await fetch("./api/stories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + getCode() },
+          body: JSON.stringify({ action: "add", date: payload.date, title: payload.title, text: payload.text })
+        });
+        var data = await response.json();
+        if (!response.ok || !data.ok) throw new Error("save failed");
+        render(data.items);
+        return;
+      }
+      var items = localLoad();
+      if (!items.length) items = seed();
+      items.push({ id: "local-" + Date.now(), date: payload.date, title: payload.title, text: payload.text });
+      localSave(items);
+      render(items);
+    }
+
+    async function remove(id) {
+      if (apiMode) {
+        var response = await fetch("./api/stories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + getCode() },
+          body: JSON.stringify({ action: "remove", id: id })
+        });
+        var data = await response.json();
+        if (!response.ok || !data.ok) throw new Error("remove failed");
+        render(data.items);
+        return;
+      }
+      var items = localLoad();
+      if (!items.length) items = seed();
+      localSave(items.filter(function (item) { return item.id !== id; }));
+      render(localLoad());
+    }
+
+    list.addEventListener("click", async function (event) {
+      var button = event.target.closest(".story-del");
+      if (!button) return;
+      if (!window.confirm("删除这条故事？")) return;
+      if (apiMode && !(await ensureCode("删除故事要先输暗号。"))) return;
+      try {
+        await remove(button.getAttribute("data-id"));
+        toast("删掉了");
+      } catch (error) {
+        toast("删除失败，稍后再试", "error");
+      }
+    });
+
+    if (form) {
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var date = dateInput ? dateInput.value : "";
+        var title = titleInput ? titleInput.value.trim() : "";
+        var text = textInput ? textInput.value.trim() : "";
+        if (!date || !title) {
+          toast("日期和标题要填一下", "error");
+          return;
+        }
+        if (apiMode && !(await ensureCode("添加故事要先输暗号。"))) return;
+        try {
+          await add({ date: date, title: title, text: text });
+          form.reset();
+          toast("加进故事了");
+        } catch (error) {
+          toast("添加失败，稍后再试", "error");
+        }
+      });
+    }
+
+    load();
+  }
+
+  /* ------------------------------- 每日签到 -------------------------------- */
+
+  function initDaily() {
+    var root = document.getElementById("daily");
+    if (!root) return;
+
+    var date = todayISO();
+    var apiMode = false;
+    var scene = document.getElementById("daily-scene");
+    var sceneMoods = document.getElementById("scene-moods");
+    var recentEl = document.getElementById("daily-recent");
+    var dateEl = document.getElementById("daily-date");
+    var storageKey = "600days-checkins";
+    var weekday = "日一二三四五六";
+    var now = new Date();
+    if (dateEl) {
+      dateEl.textContent = now.getFullYear() + "." + pad2(now.getMonth() + 1) + "." + pad2(now.getDate()) +
+        " · 周" + weekday.charAt(now.getDay());
+    }
+
+    function localLoadAll() {
+      try {
+        var raw = localStorage.getItem(storageKey);
+        return raw ? JSON.parse(raw) : {};
+      } catch (error) { return {}; }
+    }
+
+    function localSaveAll(all) {
+      try { localStorage.setItem(storageKey, JSON.stringify(all)); } catch (error) {}
+    }
+
+    function buildLocalState(key, all) {
+      var recent = [];
+      for (var i = 6; i >= 0; i--) {
+        var day = new Date();
+        day.setDate(day.getDate() - i);
+        var dayKey = todayISO(day);
+        var record = all[dayKey] || {};
+        recent.push({
+          date: dayKey,
+          host: !!(record.host && record.host.done),
+          partner: !!(record.partner && record.partner.done)
+        });
+      }
+      var today = all[key] || {};
+      return { host: today.host || null, partner: today.partner || null, recent: recent };
+    }
+
+    function renderRecent(items) {
+      if (!recentEl) return;
+      recentEl.innerHTML = (items || []).map(function (item) {
+        var both = item.host && item.partner;
+        var cls = both ? "" : item.host ? "is-host" : item.partner ? "is-partner" : "is-empty";
+        return '<span class="recent-dot ' + cls + '" title="' + esc(item.date) + '"></span>';
+      }).join("");
+    }
+
+    function renderCard(who, record) {
+      var card = document.getElementById("daily-" + who);
+      if (!card) return;
+      var done = !!(record && record.done);
+      card.classList.toggle("is-done", done);
+      var status = $(".daily-status", card);
+      var button = $(".daily-btn", card);
+      var input = $(".daily-mood-input", card);
+      if (status) {
+        if (done) {
+          var time = "";
+          if (record.time) {
+            try {
+              time = new Date(record.time).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+            } catch (error) {}
+          }
+          status.textContent = time ? "到了 " + time : "到了";
+        } else {
+          status.textContent = "还没到";
+        }
+      }
+      if (button) {
+        button.disabled = done;
+        button.textContent = done ? "今天到了" : "我到了";
+      }
+      if (input && record && record.mood && document.activeElement !== input) {
+        input.value = record.mood;
+      }
+    }
+
+    function applyState(data) {
+      data = data || {};
+      renderCard("host", data.host);
+      renderCard("partner", data.partner);
+      var both = !!(data.host && data.host.done && data.partner && data.partner.done);
+      if (scene) {
+        scene.hidden = !both;
+        if (both) {
+          scene.classList.add("is-on");
+          if (sceneMoods) {
+            var lines = [];
+            if (data.host.mood) lines.push("宇航：" + data.host.mood);
+            if (data.partner.mood) lines.push("思雅：" + data.partner.mood);
+            sceneMoods.textContent = lines.join("　　");
+          }
+        } else {
+          scene.classList.remove("is-on");
+        }
+      }
+      renderRecent(data.recent);
+    }
+
+    async function mark(who, mood) {
+      if (apiMode) {
+        try {
+          var response = await fetch("./api/checkin", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ date: date, who: who, mood: mood || "" })
+          });
+          var data = await response.json();
+          if (!response.ok || !data.ok) throw new Error("failed");
+          applyState(data);
+        } catch (error) {
+          toast("签到失败，稍后再试", "error");
+        }
+        return;
+      }
+      var all = localLoadAll();
+      var record = all[date] || {};
+      var previous = record[who] || {};
+      record[who] = {
+        done: true,
+        mood: mood || previous.mood || "",
+        time: previous.time || new Date().toISOString()
+      };
+      all[date] = record;
+      localSaveAll(all);
+      applyState(buildLocalState(date, all));
+    }
+
+    root.addEventListener("click", function (event) {
+      var markBtn = event.target.closest(".daily-btn");
+      if (markBtn && !markBtn.disabled) {
+        mark(markBtn.getAttribute("data-who"), "");
+        return;
+      }
+      var moodBtn = event.target.closest(".daily-mood-btn");
+      if (moodBtn) {
+        var who = moodBtn.getAttribute("data-who");
+        var card = document.getElementById("daily-" + who);
+        var input = card ? $(".daily-mood-input", card) : null;
+        if (input) {
+          mark(who, input.value.trim());
+          toast("心情记下了");
+        }
+      }
+    });
+
+    fetch("./api/checkin?date=" + date, { cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        if (!data || !data.ok) throw new Error("no api");
+        apiMode = true;
+        applyState({ host: data.host, partner: data.partner, recent: data.recent });
+      })
+      .catch(function () {
+        applyState(buildLocalState(date, localLoadAll()));
+      });
+  }
+
   /* --------------------------------- 启动 ---------------------------------- */
 
   function init() {
@@ -1051,6 +1472,9 @@
     initFuture();
     initLetter();
     initEgg();
+    initHeroPhoto();
+    initStories();
+    initDaily();
     initImageFallback();
   }
 

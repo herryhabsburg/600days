@@ -10,7 +10,7 @@
   <meta name="description" content="胡宇航与张思雅的 600 天纪念：从 2025 年 4 月 9 日，到今天。">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
   <script>document.documentElement.className += " js";</script>
-  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body data-page="home">
   <header class="site-nav">
@@ -23,6 +23,7 @@
       <a class="nav-link" href="./story.html">我们的故事</a>
       <a class="nav-link" href="./gallery.html">照片墙</a>
       <a class="nav-link" href="./videos.html">视频角</a>
+      <a class="nav-link" href="./daily.html">每日签到</a>
       <a class="nav-link" href="./future.html">未来清单</a>
       <a class="nav-link" href="./letter.html">想对你说</a>
     </nav>
@@ -49,12 +50,17 @@
           <p class="hero-note">你是我计划里唯一没变过的事。</p>
         </div>
 
-        <!-- 可改：首屏主图（换 images/photo-01.webp 和 photo-01.jpg；alt 也在这里改） -->
-        <figure class="hero-photo media" data-file="photo-01.jpg">
-          <picture>
+        <!-- 可改：首屏主图（默认是占位图；网页上点「更换照片」可以直接换成你们的照片） -->
+        <figure class="hero-photo media" id="hero-photo" data-file="photo-01.jpg">
+          <picture id="hero-photo-default">
             <source type="image/webp" srcset="./images/photo-01.webp">
             <img src="./images/photo-01.jpg" alt="替换：photo-01.jpg，放你们的第一张合照" width="1000" height="750" loading="lazy" decoding="async">
           </picture>
+          <img id="hero-photo-custom" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="我们的照片" hidden>
+          <div class="hero-photo-actions">
+            <button type="button" data-action="change-hero">更换照片</button>
+            <button type="button" data-action="reset-hero" hidden>恢复默认</button>
+          </div>
         </figure>
       </div>
 
@@ -78,7 +84,7 @@
       <header class="section-head reveal">
         <p class="section-eyebrow">往下走</p>
         <h2 class="section-title" id="home-nav-title">还有几页，慢慢看</h2>
-        <p class="section-sub">每个板块一页，都有自己的小动效。</p>
+        <p class="section-sub">每个板块一页。</p>
       </header>
       <!-- 可改：板块入口卡片 -->
       <div class="nav-cards">
@@ -100,14 +106,20 @@
           <p class="nav-card-desc">会动的那些瞬间。</p>
           <span class="nav-card-arrow" aria-hidden="true">→</span>
         </a>
-        <a class="nav-card reveal" href="./future.html">
+        <a class="nav-card reveal" href="./daily.html">
           <span class="nav-card-num">04</span>
+          <h3 class="nav-card-title">每日签到</h3>
+          <p class="nav-card-desc">两个人都到了，今天才算齐。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="nav-card reveal" href="./future.html">
+          <span class="nav-card-num">05</span>
           <h3 class="nav-card-title">未来清单</h3>
           <p class="nav-card-desc">想和你一起做的事，一件件打勾。</p>
           <span class="nav-card-arrow" aria-hidden="true">→</span>
         </a>
         <a class="nav-card reveal" href="./letter.html">
-          <span class="nav-card-num">05</span>
+          <span class="nav-card-num">06</span>
           <h3 class="nav-card-title">想对你说</h3>
           <p class="nav-card-desc">有几句话，写在这封信里。</p>
           <span class="nav-card-arrow" aria-hidden="true">→</span>
@@ -155,6 +167,6 @@
     <p class="egg-text">其实第一次见你那天，我就想过以后。只是那时候没敢说。</p>
   </div>
 
-  <script src="./main.js?v=2" defer></script>
+  <script src="./main.js?v=3" defer></script>
 </body>
 </html>

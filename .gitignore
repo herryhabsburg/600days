@@ -30,6 +30,9 @@ node_modules/
 media/uploads/
 media/uploads.json
 data/plans.json
+data/stories.json
+data/settings.json
+data/checkins.json
 
 # 本地环境变量 / 密钥
 .env
