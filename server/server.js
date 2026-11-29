@@ -1,0 +1,389 @@
+#!/usr/bin/env node
+/* ============================================================================
+   600 天纪念站 · 照片/视频上传 + 未来清单小服务
+   - 零依赖，只用 Node.js 内置模块（Node 14+ 即可）
+   - 配合 Nginx 使用：Nginx 负责静态页面，把 /api/ 反向代理到本服务
+   - 本地预览：node server/server.js --static，然后打开 http://localhost:3001
+   环境变量：
+     PORT            监听端口，默认 3001
+     SITE_ROOT       站点目录，默认本文件上一级
+     EDIT_CODE       上传/删除用的暗号，默认 600days（设为空字符串则关闭校验）
+     MAX_UPLOAD_MB   单个文件上限（MB），默认 200
+   ========================================================================== */
+"use strict";
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const PORT = Number(process.env.PORT || 3001);
+const SITE_ROOT = path.resolve(process.env.SITE_ROOT || path.join(__dirname, ".."));
+const EDIT_CODE = process.env.EDIT_CODE == null ? "600days" : String(process.env.EDIT_CODE);
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB || 200);
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+const SERVE_STATIC = process.argv.indexOf("--static") !== -1;
+
+const MEDIA_DIR = path.join(SITE_ROOT, "media");
+const UPLOAD_DIR = path.join(MEDIA_DIR, "uploads");
+const UPLOADS_JSON = path.join(MEDIA_DIR, "uploads.json");
+const DATA_DIR = path.join(SITE_ROOT, "data");
+const PLANS_JSON = path.join(DATA_DIR, "plans.json");
+const PLANS_SEED = path.join(DATA_DIR, "plans.seed.json");
+
+const PHOTO_EXT = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif"
+};
+
+const VIDEO_EXT = {
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".m4v": "video/x-m4v"
+};
+
+const STATIC_MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".m4v": "video/x-m4v"
+};
+
+const UPLOAD_ROOT = path.resolve(UPLOAD_DIR) + path.sep;
+
+/* ------------------------------- 小工具 ---------------------------------- */
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function writeJson(file, value) {
+  const tmp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+function loadUploads() {
+  const data = readJson(UPLOADS_JSON, null);
+  if (!data || !Array.isArray(data.photos) || !Array.isArray(data.videos)) {
+    return { photos: [], videos: [] };
+  }
+  return data;
+}
+
+function saveUploads(data) {
+  writeJson(UPLOADS_JSON, data);
+}
+
+function loadPlans() {
+  if (fs.existsSync(PLANS_JSON)) {
+    const data = readJson(PLANS_JSON, null);
+    if (Array.isArray(data)) return data;
+  }
+  const seed = readJson(PLANS_SEED, []);
+  const items = Array.isArray(seed) ? seed : [];
+  writeJson(PLANS_JSON, items);
+  return items;
+}
+
+function authorized(req) {
+  if (!EDIT_CODE) return true;
+  const header = String(req.headers.authorization || "");
+  const token = header.replace(/^Bearer\s+/i, "").trim();
+  const given = Buffer.from(token, "utf8");
+  const expected = Buffer.from(EDIT_CODE, "utf8");
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Length": Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+
+function notFound(res) {
+  res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end("404 Not Found");
+}
+
+function readBody(req, limit, callback) {
+  let body = "";
+  let size = 0;
+  let done = false;
+
+  function finish(error, value) {
+    if (done) return;
+    done = true;
+    callback(error, value);
+  }
+
+  req.on("data", function (chunk) {
+    if (done) return;
+    size += chunk.length;
+    if (size > limit) {
+      finish(new Error("too large"));
+      req.destroy();
+      return;
+    }
+    body += chunk;
+  });
+  req.on("end", function () { finish(null, body); });
+  req.on("error", function (error) { finish(error); });
+}
+
+/* ------------------------------ 上传接口 --------------------------------- */
+
+function handleUpload(req, res) {
+  if (!authorized(req)) {
+    return sendJson(res, 401, { ok: false, error: "unauthorized" });
+  }
+
+  let rawName = "upload";
+  try {
+    rawName = decodeURIComponent(String(req.headers["x-filename"] || "upload"));
+  } catch (error) {}
+
+  const ext = path.extname(rawName).toLowerCase();
+  const isPhoto = Object.prototype.hasOwnProperty.call(PHOTO_EXT, ext);
+  const isVideo = Object.prototype.hasOwnProperty.call(VIDEO_EXT, ext);
+  if (!isPhoto && !isVideo) {
+    return sendJson(res, 415, { ok: false, error: "unsupported file type" });
+  }
+  const kind = isPhoto ? "photo" : "video";
+
+  const declared = Number(req.headers["content-length"] || 0);
+  if (declared && declared > MAX_UPLOAD_BYTES) {
+    return sendJson(res, 413, { ok: false, error: "file too large" });
+  }
+
+  const id = Date.now().toString(36) + crypto.randomBytes(5).toString("hex");
+  const filename = id + ext;
+  const dest = path.join(UPLOAD_DIR, filename);
+  const stream = fs.createWriteStream(dest);
+  let received = 0;
+  let aborted = false;
+
+  function abort(status, message) {
+    if (aborted) return;
+    aborted = true;
+    req.unpipe(stream);
+    stream.destroy();
+    fs.unlink(dest, function () {});
+    sendJson(res, status, { ok: false, error: message });
+  }
+
+  req.on("data", function (chunk) {
+    received += chunk.length;
+    if (received > MAX_UPLOAD_BYTES) abort(413, "file too large");
+  });
+  req.on("error", function () { abort(500, "request error"); });
+  stream.on("error", function () { abort(500, "write failed"); });
+
+  stream.on("finish", function () {
+    if (aborted) return;
+
+    const captionBase = path.basename(rawName, ext)
+      .replace(/[\\/:*?"<>|\r\n\t]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60) || (kind === "photo" ? "照片" : "视频");
+
+    const item = {
+      id: id,
+      type: kind,
+      src: "media/uploads/" + filename,
+      caption: captionBase,
+      date: new Date().toISOString(),
+      size: received,
+      uploaded: true
+    };
+
+    const data = loadUploads();
+    data[kind === "photo" ? "photos" : "videos"].push(item);
+    saveUploads(data);
+    sendJson(res, 200, { ok: true, item: item });
+  });
+
+  req.pipe(stream);
+}
+
+/* ------------------------------ 删除接口 --------------------------------- */
+
+function handleDeleteMedia(res, url) {
+  const id = url.searchParams.get("id") || "";
+  if (!id) return sendJson(res, 400, { ok: false, error: "missing id" });
+
+  const data = loadUploads();
+  let removed = null;
+
+  ["photos", "videos"].forEach(function (key) {
+    data[key] = data[key].filter(function (item) {
+      if (item.id !== id) return true;
+      removed = item;
+      return false;
+    });
+  });
+
+  if (!removed) return sendJson(res, 404, { ok: false, error: "not found" });
+
+  const relative = String(removed.src || "").replace(/^\/+/, "");
+  const filePath = path.resolve(SITE_ROOT, relative);
+  if (filePath.indexOf(UPLOAD_ROOT) === 0) {
+    fs.unlink(filePath, function () {});
+  }
+  saveUploads(data);
+  sendJson(res, 200, { ok: true });
+}
+
+/* ------------------------------ 未来清单 --------------------------------- */
+
+function handlePlansPost(req, res) {
+  readBody(req, 64 * 1024, function (error, body) {
+    if (error) return sendJson(res, 413, { ok: false, error: "body too large" });
+
+    let payload;
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch (parseError) {
+      return sendJson(res, 400, { ok: false, error: "bad json" });
+    }
+
+    const items = loadPlans();
+    const action = payload.action;
+
+    if (action === "add") {
+      const text = String(payload.text || "").trim().slice(0, 80);
+      if (!text) return sendJson(res, 400, { ok: false, error: "empty text" });
+      items.push({
+        id: "p" + Date.now().toString(36) + crypto.randomBytes(3).toString("hex"),
+        text: text,
+        done: false
+      });
+    } else if (action === "toggle" || action === "remove") {
+      const id = String(payload.id || "");
+      const index = items.findIndex(function (item) { return item.id === id; });
+      if (index < 0) return sendJson(res, 404, { ok: false, error: "not found" });
+      if (action === "toggle") items[index].done = !items[index].done;
+      else items.splice(index, 1);
+    } else {
+      return sendJson(res, 400, { ok: false, error: "unknown action" });
+    }
+
+    writeJson(PLANS_JSON, items);
+    sendJson(res, 200, { ok: true, items: items });
+  });
+}
+
+/* ---------------------------- 本地静态服务 ------------------------------- */
+
+function serveStatic(req, res, url) {
+  if (req.method !== "GET" && req.method !== "HEAD") return notFound(res);
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch (error) {
+    return notFound(res);
+  }
+  if (pathname === "/") pathname = "/index.html";
+  if (pathname.endsWith("/")) pathname += "index.html";
+
+  const filePath = path.resolve(SITE_ROOT, "." + pathname);
+  const rootPrefix = SITE_ROOT + path.sep;
+  if (filePath !== SITE_ROOT && filePath.indexOf(rootPrefix) !== 0) {
+    return notFound(res);
+  }
+
+  fs.stat(filePath, function (error, stat) {
+    if (error || !stat.isFile()) return notFound(res);
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, {
+      "Content-Type": STATIC_MIME[ext] || "application/octet-stream",
+      "Content-Length": stat.size,
+      "Cache-Control": "no-cache"
+    });
+    if (req.method === "HEAD") return res.end();
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
+/* -------------------------------- 路由 ----------------------------------- */
+
+const server = http.createServer(function (req, res) {
+  const url = new URL(req.url || "/", "http://localhost");
+
+  try {
+    if (url.pathname === "/api/health") {
+      return sendJson(res, 200, { ok: true, time: new Date().toISOString() });
+    }
+
+    if (url.pathname === "/api/media") {
+      if (req.method === "GET") {
+        const data = loadUploads();
+        return sendJson(res, 200, { ok: true, photos: data.photos, videos: data.videos });
+      }
+      if (req.method === "DELETE") {
+        if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+        return handleDeleteMedia(res, url);
+      }
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
+    if (url.pathname === "/api/upload" && req.method === "POST") {
+      return handleUpload(req, res);
+    }
+
+    if (url.pathname === "/api/plans") {
+      if (req.method === "GET") {
+        return sendJson(res, 200, { ok: true, items: loadPlans() });
+      }
+      if (req.method === "POST") {
+        return handlePlansPost(req, res);
+      }
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
+    if (SERVE_STATIC) return serveStatic(req, res, url);
+    return notFound(res);
+  } catch (error) {
+    console.error("[600days] unhandled error:", error);
+    return sendJson(res, 500, { ok: false, error: "server error" });
+  }
+});
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(DATA_DIR, { recursive: true });
+loadPlans();
+
+server.listen(PORT, function () {
+  console.log("[600days] 服务已启动：http://127.0.0.1:" + PORT + (SERVE_STATIC ? "（含静态页面，本地预览用）" : ""));
+  console.log("[600days] 站点目录：" + SITE_ROOT);
+  console.log("[600days] 上传上限：" + MAX_UPLOAD_MB + "MB");
+  if (!EDIT_CODE) {
+    console.log("[600days] 注意：EDIT_CODE 为空，任何人都能上传/删除。");
+  }
+});

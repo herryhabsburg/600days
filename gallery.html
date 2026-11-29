@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FBF6F0">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- 可改：网页标题 -->
+  <title>照片墙 · 600 天</title>
+  <meta name="description" content="胡宇航与张思雅的照片墙：可以加照片，点开看大图。">
+  <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
+  <script>document.documentElement.className += " js";</script>
+  <link rel="stylesheet" href="./style.css?v=2">
+</head>
+<body data-page="gallery">
+  <header class="site-nav">
+    <a class="nav-brand" href="./index.html">600<span>天</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="打开菜单">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-menu" id="nav-menu" aria-label="页面导航">
+      <a class="nav-link" href="./index.html">首页</a>
+      <a class="nav-link" href="./story.html">我们的故事</a>
+      <a class="nav-link is-active" href="./gallery.html">照片墙</a>
+      <a class="nav-link" href="./videos.html">视频角</a>
+      <a class="nav-link" href="./future.html">未来清单</a>
+      <a class="nav-link" href="./letter.html">想对你说</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 可改：页面标题与说明 -->
+    <header class="page-head">
+      <p class="page-eyebrow">02 / 照片墙</p>
+      <h1 class="page-title">被拍下来的日子</h1>
+      <p class="page-sub">点开可以看大图。想加照片，点下面的「添加照片」。</p>
+    </header>
+
+    <div class="media-toolbar">
+      <span class="media-count" id="gallery-count">正在加载…</span>
+      <button class="btn btn--sm" type="button" data-action="upload-photo">
+        <span class="icon-plus" aria-hidden="true">＋</span>添加照片
+      </button>
+    </div>
+
+    <section class="gallery-wrap" aria-label="照片墙">
+      <div class="gallery" id="gallery-grid">
+        <!-- 没有 JS 或还没上传时看到的占位图；换成真照片后，「替换：」小字会消失 -->
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-01.jpg" aria-label="添加照片（可以替换 photo-01.jpg）"><picture><source type="image/webp" srcset="./images/photo-01.webp"><img src="./images/photo-01.jpg" alt="替换：photo-01.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-02.jpg" aria-label="添加照片（可以替换 photo-02.jpg）"><picture><source type="image/webp" srcset="./images/photo-02.webp"><img src="./images/photo-02.jpg" alt="替换：photo-02.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-03.jpg" aria-label="添加照片（可以替换 photo-03.jpg）"><picture><source type="image/webp" srcset="./images/photo-03.webp"><img src="./images/photo-03.jpg" alt="替换：photo-03.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-04.jpg" aria-label="添加照片（可以替换 photo-04.jpg）"><picture><source type="image/webp" srcset="./images/photo-04.webp"><img src="./images/photo-04.jpg" alt="替换：photo-04.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-05.jpg" aria-label="添加照片（可以替换 photo-05.jpg）"><picture><source type="image/webp" srcset="./images/photo-05.webp"><img src="./images/photo-05.jpg" alt="替换：photo-05.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-06.jpg" aria-label="添加照片（可以替换 photo-06.jpg）"><picture><source type="image/webp" srcset="./images/photo-06.webp"><img src="./images/photo-06.jpg" alt="替换：photo-06.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-07.jpg" aria-label="添加照片（可以替换 photo-07.jpg）"><picture><source type="image/webp" srcset="./images/photo-07.webp"><img src="./images/photo-07.jpg" alt="替换：photo-07.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-08.jpg" aria-label="添加照片（可以替换 photo-08.jpg）"><picture><source type="image/webp" srcset="./images/photo-08.webp"><img src="./images/photo-08.jpg" alt="替换：photo-08.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-09.jpg" aria-label="添加照片（可以替换 photo-09.jpg）"><picture><source type="image/webp" srcset="./images/photo-09.webp"><img src="./images/photo-09.jpg" alt="替换：photo-09.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-10.jpg" aria-label="添加照片（可以替换 photo-10.jpg）"><picture><source type="image/webp" srcset="./images/photo-10.webp"><img src="./images/photo-10.jpg" alt="替换：photo-10.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-11.jpg" aria-label="添加照片（可以替换 photo-11.jpg）"><picture><source type="image/webp" srcset="./images/photo-11.webp"><img src="./images/photo-11.jpg" alt="替换：photo-11.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+        <button class="gallery-tile is-placeholder" type="button" data-placeholder="photo-12.jpg" aria-label="添加照片（可以替换 photo-12.jpg）"><picture><source type="image/webp" srcset="./images/photo-12.webp"><img src="./images/photo-12.jpg" alt="替换：photo-12.jpg" width="1000" height="750" loading="lazy" decoding="async"></picture></button>
+      </div>
+    </section>
+
+    <p class="media-note">
+      网页上加的照片会保存到服务器，你们两个人打开都能看到。也可以直接把真照片换成 <code>images/photo-XX.jpg</code>（连同同名 webp）替换占位图。
+    </p>
+
+    <nav class="page-pager" aria-label="继续看">
+      <a class="pager-link" href="./videos.html">下一站 · 视频角 <span aria-hidden="true">→</span></a>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <p>胡宇航 &amp; 张思雅</p>
+    <p>2025.04.09 — 以后</p>
+  </footer>
+
+  <script src="./main.js?v=2" defer></script>
+</body>
+</html>

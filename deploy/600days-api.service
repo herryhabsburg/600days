@@ -1,0 +1,19 @@
+[Unit]
+Description=600days media api
+After=network.target nginx.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/600days
+Environment=PORT=3001
+Environment=SITE_ROOT=/var/www/600days
+Environment=EDIT_CODE=600days
+Environment=MAX_UPLOAD_MB=200
+ExecStart=/usr/bin/node /var/www/600days/server/server.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

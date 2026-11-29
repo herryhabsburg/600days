@@ -4,17 +4,39 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FBF6F0">
+  <meta name="robots" content="noindex, nofollow">
   <!-- 可改：网页标题 -->
   <title>和你的第 600 天 · 胡宇航 &amp; 张思雅</title>
   <meta name="description" content="胡宇航与张思雅的 600 天纪念：从 2025 年 4 月 9 日，到今天。">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
   <script>document.documentElement.className += " js";</script>
-  <link rel="stylesheet" href="./style.css?v=1">
+  <link rel="stylesheet" href="./style.css?v=2">
 </head>
-<body>
+<body data-page="home">
+  <header class="site-nav">
+    <a class="nav-brand" href="./index.html">600<span>天</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="打开菜单">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-menu" id="nav-menu" aria-label="页面导航">
+      <a class="nav-link is-active" href="./index.html">首页</a>
+      <a class="nav-link" href="./story.html">我们的故事</a>
+      <a class="nav-link" href="./gallery.html">照片墙</a>
+      <a class="nav-link" href="./videos.html">视频角</a>
+      <a class="nav-link" href="./future.html">未来清单</a>
+      <a class="nav-link" href="./letter.html">想对你说</a>
+    </nav>
+  </header>
+
   <main>
     <!-- ==================== 首屏 ==================== -->
-    <section class="hero" id="top" aria-labelledby="hero-title">
+    <section class="hero" id="top">
+      <div class="orbs" aria-hidden="true">
+        <span class="orb orb-1"></span>
+        <span class="orb orb-2"></span>
+        <span class="orb orb-3"></span>
+      </div>
+
       <div class="hero-inner">
         <div class="hero-copy">
           <!-- 可改：首屏日期区间 -->
@@ -23,9 +45,10 @@
           <h1 class="hero-title" id="hero-title">和你的第 <span class="hero-title-day" id="hero-day">600</span> 天</h1>
           <!-- 可改：首屏副标题 -->
           <p class="hero-sub">从 2025 年 4 月 9 日，到现在。</p>
-          <!-- 可改：首屏的一句话（没有就删掉这一行 p） -->
+          <!-- 可改：我们俩的一句话（没有就删掉这一行 p） -->
           <p class="hero-note">你是我计划里唯一没变过的事。</p>
         </div>
+
         <!-- 可改：首屏主图（换 images/photo-01.webp 和 photo-01.jpg；alt 也在这里改） -->
         <figure class="hero-photo media" data-file="photo-01.jpg">
           <picture>
@@ -34,6 +57,7 @@
           </picture>
         </figure>
       </div>
+
       <!-- 可改：下滑提示 -->
       <a class="scroll-hint" href="#counter">
         <span>往下看</span>
@@ -49,264 +73,79 @@
       <p class="counter-note">从 2025 年 4 月 9 日算起</p>
     </section>
 
-    <!-- ==================== 时间轴 ==================== -->
-    <!-- 可改：时间轴标题 -->
-    <section class="section timeline" id="timeline" aria-labelledby="timeline-title">
+    <!-- ==================== 入口卡片 ==================== -->
+    <section class="home-nav" aria-labelledby="home-nav-title">
       <header class="section-head reveal">
-        <p class="section-eyebrow">时间轴</p>
-        <h2 class="section-title" id="timeline-title">这一路</h2>
-        <p class="section-sub">从第一天，到第 600 天。</p>
+        <p class="section-eyebrow">往下走</p>
+        <h2 class="section-title" id="home-nav-title">还有几页，慢慢看</h2>
+        <p class="section-sub">每个板块一页，都有自己的小动效。</p>
       </header>
-      <ol class="timeline-list">
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点1 -->
-          <div class="timeline-media media" data-file="photo-02.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-02.webp">
-              <img src="./images/photo-02.jpg" alt="替换：photo-02.jpg，放你们在一起那天的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2025-04-09">2025.04.09</time></p>
-            <h3 class="timeline-title">在一起</h3>
-            <p class="timeline-text">从这天起，日历上的数字开始有了别的意义。</p>
-          </div>
-        </li>
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点2 -->
-          <div class="timeline-media media" data-file="photo-03.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-03.webp">
-              <img src="./images/photo-03.jpg" alt="替换：photo-03.jpg，放你们第一次一起过节的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2025-05-20">2025.05.20</time></p>
-            <h3 class="timeline-title">第一个 520</h3>
-            <p class="timeline-text">第一次把喜欢说得很小声，还是被你听见了。</p>
-          </div>
-        </li>
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点3 -->
-          <div class="timeline-media media" data-file="photo-04.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-04.webp">
-              <img src="./images/photo-04.jpg" alt="替换：photo-04.jpg，放你们第一次旅行的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2025-08-16">2025.08.16</time></p>
-            <h3 class="timeline-title">第一次旅行</h3>
-            <p class="timeline-text">去了一个不算远的地方，回来的时候觉得心里满了一点。</p>
-          </div>
-        </li>
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点4 -->
-          <div class="timeline-media media" data-file="photo-05.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-05.webp">
-              <img src="./images/photo-05.jpg" alt="替换：photo-05.jpg，放你们一起跨年的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2025-12-31">2025.12.31</time></p>
-            <h3 class="timeline-title">一起跨年</h3>
-            <p class="timeline-text">倒数结束，身边还是你。</p>
-          </div>
-        </li>
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点5 -->
-          <div class="timeline-media media" data-file="photo-06.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-06.webp">
-              <img src="./images/photo-06.jpg" alt="替换：photo-06.jpg，放你们一周年的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2026-04-09">2026.04.09</time></p>
-            <h3 class="timeline-title">一周年</h3>
-            <p class="timeline-text">一年很快，快到我还没来得及习惯。</p>
-          </div>
-        </li>
-        <li class="timeline-item reveal">
-          <!-- 可改：时间轴节点6 -->
-          <div class="timeline-media media" data-file="photo-07.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-07.webp">
-              <img src="./images/photo-07.jpg" alt="替换：photo-07.jpg，放你们第 600 天当天的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </div>
-          <div class="timeline-body">
-            <p class="timeline-date"><time datetime="2026-11-30">2026.11.30</time></p>
-            <h3 class="timeline-title">第 600 天</h3>
-            <p class="timeline-text">今天之后，还有下一个 600 天。</p>
-          </div>
-        </li>
-      </ol>
-    </section>
-
-    <!-- ==================== 照片墙 ==================== -->
-    <!-- 可改：照片墙标题 -->
-    <section class="section gallery-section" id="gallery" aria-labelledby="gallery-title">
-      <header class="section-head reveal">
-        <p class="section-eyebrow">照片墙</p>
-        <h2 class="section-title" id="gallery-title">被拍下来的日子</h2>
-        <p class="section-sub">点开可以看大一点。</p>
-      </header>
-      <!-- 可改：照片墙照片说明（alt，换图时改） -->
-      <ul class="gallery reveal">
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-01.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-01.webp">
-              <img src="./images/photo-01.jpg" alt="替换：photo-01.jpg，放你们最喜欢的一张合照" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-02.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-02.webp">
-              <img src="./images/photo-02.jpg" alt="替换：photo-02.jpg，放第一次见面的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-03.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-03.webp">
-              <img src="./images/photo-03.jpg" alt="替换：photo-03.jpg，放一起过节的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-04.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-04.webp">
-              <img src="./images/photo-04.jpg" alt="替换：photo-04.jpg，放一起旅行的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-05.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-05.webp">
-              <img src="./images/photo-05.jpg" alt="替换：photo-05.jpg，放一起跨年的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-06.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-06.webp">
-              <img src="./images/photo-06.jpg" alt="替换：photo-06.jpg，放一周年的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-07.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-07.webp">
-              <img src="./images/photo-07.jpg" alt="替换：photo-07.jpg，放第 600 天当天的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-08.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-08.webp">
-              <img src="./images/photo-08.jpg" alt="替换：photo-08.jpg，放一起做饭的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-09.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-09.webp">
-              <img src="./images/photo-09.jpg" alt="替换：photo-09.jpg，放某个平常的下午" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-10.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-10.webp">
-              <img src="./images/photo-10.jpg" alt="替换：photo-10.jpg，放一起散步的照片" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-11.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-11.webp">
-              <img src="./images/photo-11.jpg" alt="替换：photo-11.jpg，放她笑得很好看的一张" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-        <li>
-          <button class="gallery-item media" type="button" data-file="photo-12.jpg">
-            <picture>
-              <source type="image/webp" srcset="./images/photo-12.webp">
-              <img src="./images/photo-12.jpg" alt="替换：photo-12.jpg，放你们最近的一张合照" width="1000" height="750" loading="lazy" decoding="async">
-            </picture>
-          </button>
-        </li>
-      </ul>
-    </section>
-
-    <!-- ==================== 小数字清单 ==================== -->
-    <!-- 可改：小数字清单 -->
-    <section class="section stats-section" id="stats" aria-labelledby="stats-title">
-      <header class="section-head reveal">
-        <p class="section-eyebrow">一些数字</p>
-        <h2 class="section-title" id="stats-title">一些小事</h2>
-        <p class="section-sub">按在一起的天数算的。</p>
-      </header>
-      <ul class="stats-list reveal">
-        <li class="stat">
-          <p class="stat-value"><span data-stat="days">600</span><span class="stat-unit">天</span></p>
-          <p class="stat-label">在一起</p>
-        </li>
-        <li class="stat">
-          <p class="stat-value"><span class="stat-approx">约</span><span data-stat="hours">14400</span><span class="stat-unit">小时</span></p>
-          <p class="stat-label">一起度过</p>
-        </li>
-        <li class="stat">
-          <p class="stat-value"><span class="stat-approx">约</span><span data-stat="meals">1200</span><span class="stat-unit">顿饭</span></p>
-          <p class="stat-label">按一天两顿估</p>
-        </li>
-        <li class="stat">
-          <p class="stat-value"><span data-stat="photos">12</span><span class="stat-unit">张</span></p>
-          <p class="stat-label">被照片记住</p>
-        </li>
-      </ul>
-    </section>
-
-    <!-- ==================== 情话段落 ==================== -->
-    <section class="section love" id="love" aria-labelledby="love-title">
-      <p class="section-eyebrow reveal">说给你听</p>
-      <h2 class="visually-hidden" id="love-title">想对你说的话</h2>
-      <div class="love-lines reveal">
-        <!-- 可改：情话段落，3-5 句，一行一句 -->
-        <p>喜欢你笑的时候，眼睛先弯。</p>
-        <p>喜欢你讲那些其实不重要的小事。</p>
-        <p>喜欢你在我旁边，什么都不做也行。</p>
-        <p>喜欢这件事，我还没打算停。</p>
+      <!-- 可改：板块入口卡片 -->
+      <div class="nav-cards">
+        <a class="nav-card reveal" href="./story.html">
+          <span class="nav-card-num">01</span>
+          <h3 class="nav-card-title">我们的故事</h3>
+          <p class="nav-card-desc">从第一天，到第 600 天。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="nav-card reveal" href="./gallery.html">
+          <span class="nav-card-num">02</span>
+          <h3 class="nav-card-title">照片墙</h3>
+          <p class="nav-card-desc">点开看大图，也可以直接加照片。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="nav-card reveal" href="./videos.html">
+          <span class="nav-card-num">03</span>
+          <h3 class="nav-card-title">视频角</h3>
+          <p class="nav-card-desc">会动的那些瞬间。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="nav-card reveal" href="./future.html">
+          <span class="nav-card-num">04</span>
+          <h3 class="nav-card-title">未来清单</h3>
+          <p class="nav-card-desc">想和你一起做的事，一件件打勾。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="nav-card reveal" href="./letter.html">
+          <span class="nav-card-num">05</span>
+          <h3 class="nav-card-title">想对你说</h3>
+          <p class="nav-card-desc">有几句话，写在这封信里。</p>
+          <span class="nav-card-arrow" aria-hidden="true">→</span>
+        </a>
       </div>
     </section>
 
+    <!-- ==================== 小数字 ==================== -->
+    <section class="stats" aria-label="一些数字">
+      <ul class="stats-list reveal">
+        <li class="stat">
+          <p class="stat-value"><span id="stat-days">600</span><span class="stat-unit">天</span></p>
+          <p class="stat-label">在一起</p>
+        </li>
+        <li class="stat">
+          <p class="stat-value"><span class="stat-approx">约</span><span id="stat-hours">14400</span><span class="stat-unit">小时</span></p>
+          <p class="stat-label">一起度过</p>
+        </li>
+        <li class="stat">
+          <p class="stat-value"><span class="stat-approx">约</span><span id="stat-meals">1200</span><span class="stat-unit">顿饭</span></p>
+          <p class="stat-label">按一天两顿估</p>
+        </li>
+      </ul>
+    </section>
+
     <!-- ==================== 结尾 ==================== -->
-    <section class="section ending" id="ending" aria-labelledby="ending-title">
-      <!-- 可改：结尾 -->
-      <h2 class="ending-line" id="ending-title">以后还有很多个 600 天</h2>
+    <!-- 可改：结尾 -->
+    <section class="ending">
+      <h2 class="ending-line">以后还有很多个 600 天</h2>
       <p class="ending-sub">下一个 600 天，也从今天开始。</p>
+      <a class="btn" href="./letter.html">去读那封信</a>
     </section>
   </main>
 
   <!-- 可改：页脚名字与日期 -->
   <footer class="site-footer">
     <p>胡宇航 &amp; 张思雅</p>
-    <p>2025.04.09 — 2026.11.30</p>
+    <p>2025.04.09 — 以后</p>
   </footer>
 
   <!-- 可改：彩蛋文字（连续点首屏大标题 5 次浮出） -->
@@ -316,17 +155,6 @@
     <p class="egg-text">其实第一次见你那天，我就想过以后。只是那时候没敢说。</p>
   </div>
 
-  <!-- 照片放大层（不用改） -->
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="查看大图" hidden>
-    <button class="lb-btn lb-close" type="button" aria-label="关闭">×</button>
-    <button class="lb-btn lb-prev" type="button" aria-label="上一张">←</button>
-    <button class="lb-btn lb-next" type="button" aria-label="下一张">→</button>
-    <figure class="lb-figure">
-      <img class="lb-img" id="lb-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="1000" height="750">
-      <figcaption class="lb-caption" id="lb-caption"></figcaption>
-    </figure>
-  </div>
-
-  <script src="./main.js?v=1" defer></script>
+  <script src="./main.js?v=2" defer></script>
 </body>
 </html>

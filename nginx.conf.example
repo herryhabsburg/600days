@@ -1,15 +1,21 @@
 # ===========================================================================
 # 600 天纪念站 · Nginx 站点配置示例
 # ---------------------------------------------------------------------------
-# 用法（三件事）：
+# 站点结构有两部分：
+#   1. 静态页面（index/story/gallery/videos/future/letter + css/js/images）
+#      由 Nginx 直接读磁盘，root 指到站点目录即可，git pull 后刷新即生效；
+#   2. 照片/视频上传与未来清单小接口（server/server.js，Node，监听 127.0.0.1:3001）
+#      由 Nginx 把 /api/ 反向代理过去。不配 API 也能看页面，只是不能上传。
+#
+# 用法（四件事）：
 #   1. sudo cp nginx.conf.example /etc/nginx/conf.d/600days.conf
 #   2. sudo vi /etc/nginx/conf.d/600days.conf
-#      只改两处：server_name（你的域名）、root（服务器上的站点目录）
-#   3. sudo nginx -t && sudo systemctl reload nginx
+#      改两处：server_name（你的域名）、root（服务器站点目录）
+#   3. 启动 Node 服务（见 README「上传服务」一节，systemd + deploy/600days-api.service）
+#   4. sudo nginx -t && sudo systemctl reload nginx
 #
 # 默认只启用 80 端口：没配 HTTPS 证书也能通过 nginx -t、能正常访问。
 # 443/HTTPS 段在文件末尾，整段被注释；拿到证书后按那里的说明取消注释。
-# 完整步骤见 README.md 的「Nginx 配置」「HTTPS 证书」两节。
 # ===========================================================================
 
 server {
@@ -25,10 +31,30 @@ server {
 
     index index.html;
     charset utf-8;
-    server_tokens off;              # 响应头里不暴露 nginx 版本号
+    server_tokens off;
 
     access_log /var/log/nginx/600days.access.log;
     error_log  /var/log/nginx/600days.error.log;
+
+    # 上传视频可能要几十 MB，默认 1m 会被 Nginx 拦成 413
+    client_max_body_size 200m;
+
+    # -----------------------------------------------------------------------
+    # 上传 / 清单接口：反向代理到本机的 Node 服务
+    # 注意：proxy_request_buffering off 让大文件流式转发，不在 Nginx 落盘缓冲
+    # -----------------------------------------------------------------------
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        client_max_body_size 200m;
+    }
 
     # -----------------------------------------------------------------------
     # gzip：文本资源压缩后再传输，省流量、首屏更快
@@ -43,8 +69,8 @@ server {
 
     # -----------------------------------------------------------------------
     # 隐藏文件：禁止访问 .git、.env 等（防止仓库/源码信息泄露）
-    # -----------------------------------------------------------------------
     # 例外：certbot / Let's Encrypt 的验证文件必须能被外网访问，否则证书签不下来
+    # -----------------------------------------------------------------------
     location ^~ /.well-known/acme-challenge/ {
         allow all;
         default_type "text/plain";
@@ -65,8 +91,8 @@ server {
     }
 
     # -----------------------------------------------------------------------
-    # CSS / JS：浏览器缓存 30 天；靠 index.html 里的 ?v=1 版本号让新版本立即生效
-    # （改了 style.css / main.js 记得把 v 数字 +1，见 README「版本号」一节）
+    # CSS / JS：浏览器缓存 30 天；靠页面里的 ?v=2 版本号让新版本立即生效
+    # （改了 style.css / main.js 记得把 v 数字 +1，见 README「版本号」）
     # -----------------------------------------------------------------------
     location ~* \.(?:css|js)$ {
         expires 30d;
@@ -74,16 +100,16 @@ server {
     }
 
     # -----------------------------------------------------------------------
-    # 图片：浏览器缓存 30 天。webp/jpg 已经是压缩格式，不需要再 gzip。
+    # 图片 / 视频（含服务器上上传到 media/uploads/ 的）：浏览器缓存 30 天。
+    # webp/jpg/mp4 已经是压缩格式，不需要再 gzip。
     # -----------------------------------------------------------------------
-    location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico)$ {
+    location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico|mp4|webm|mov|m4v)$ {
         expires 30d;
         access_log off;
     }
 
     # -----------------------------------------------------------------------
     # 其余路径：先找同名文件，再找目录，都没有就回首页。
-    # 这样访问一个不存在的地址也不会掉进 nginx 默认 404 页面。
     # -----------------------------------------------------------------------
     location / {
         try_files $uri $uri/ /index.html;
@@ -124,6 +150,8 @@ server {
 #     access_log /var/log/nginx/600days.ssl.access.log;
 #     error_log  /var/log/nginx/600days.ssl.error.log;
 #
+#     client_max_body_size 200m;
+#
 #     # ③ 改成你的证书实际路径（阿里云下载的 Nginx 格式：xxx.pem + xxx.key）
 #     ssl_certificate     /etc/nginx/ssl/your-domain.com.pem;
 #     ssl_certificate_key /etc/nginx/ssl/your-domain.com.key;
@@ -133,6 +161,19 @@ server {
 #     ssl_prefer_server_ciphers off;
 #     ssl_session_cache shared:SSL:10m;
 #     ssl_session_timeout 1d;
+#
+#     location /api/ {
+#         proxy_pass http://127.0.0.1:3001/api/;
+#         proxy_http_version 1.1;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#         proxy_request_buffering off;
+#         proxy_read_timeout 300s;
+#         proxy_send_timeout 300s;
+#         client_max_body_size 200m;
+#     }
 #
 #     gzip on;
 #     gzip_comp_level 5;
@@ -155,7 +196,7 @@ server {
 #         access_log off;
 #     }
 #
-#     location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico)$ {
+#     location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico|mp4|webm|mov|m4v)$ {
 #         expires 30d;
 #         access_log off;
 #     }

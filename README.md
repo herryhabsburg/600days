@@ -1,217 +1,217 @@
 # 600 天纪念站
 
-给张思雅和胡宇航的 600 天纪念网站。纯静态站点：HTML + CSS + 原生 JavaScript，**无框架、无构建、无 npm、无 CDN、无联网字体**。双击 `index.html` 即可预览；部署到阿里云 ECS 后，服务器上 `git pull` 就生效。
+给张思雅和胡宇航的 600 天纪念网站。**6 个页面，每个页面一个板块**，页面本身是纯静态的 HTML/CSS/JS；另外带一个零依赖的 Node 小服务，负责「她能在网页里添加照片和视频」和「未来清单」的保存，两个人打开都能看到。
 
 | 项目 | 值 |
 | --- | --- |
 | 起始日 | 2025-04-09 |
-| 第 600 天 | 2026-11-30（日期差恰好 600 天） |
-| 天数显示 | 不写死，`main.js` 按访客设备的本地日期实时计算 |
-| 设计基准 | 手机 375px 宽优先，桌面自适应 |
-| 仓库根 = 站点根 | 是。服务器上 clone / pull 到的目录就是 Nginx 的 `root` |
+| 第 600 天 | 2026-11-30（日期差恰好 600 天；今天打开显示 599） |
+| 天数显示 | 不写死，`main.js` 按访客设备本地日期实时计算 |
+| 页面 | 首页 / 我们的故事 / 照片墙 / 视频角 / 未来清单 / 想对你说 |
+| 照片、视频 | 网页上传，存服务器 `media/uploads/`，两个人都能看到；也可以直接替换 `images/` 里的占位图 |
+| 未来清单 | 打勾、添加、删除，存服务器 `data/plans.json`，两个人同步 |
+| 技术 | 原生 HTML/CSS/JS + Node 内置模块（无框架、无构建、无 npm 依赖、无外链 CDN、无联网字体） |
+| 仓库根 | 就是站点根。Nginx 的 `root` 指到仓库目录即可 |
 
-**最短路径**（详细步骤见对应章节）：
+**最短路径**（细节见对应章节）：
 
-1. 双击 `E:\600\index.html` 先看效果（第 1 节）
-2. 在 GitHub 建私有仓库 `600days`，本机 `push`（第 8 节）
-3. 服务器 `git clone` 到 `/var/www/600days`（第 9、10 节）
-4. 拷 `nginx.conf.example` 到 `/etc/nginx/conf.d/600days.conf`、改域名、reload（第 11 节）
-5. 域名 A 记录指向 ECS、安全组放行 80/443（第 12 节），有证书再开 HTTPS（第 13 节）
+1. 双击 `E:\600\index.html` 先看页面（第 1 节）
+2. 想看完整效果（能上传、能同步清单）：装 Node，`node server/server.js --static`，开 `http://localhost:3001`（第 1 节）
+3. 在 GitHub 建私有仓库 `600days`，本机 `push`（第 8 节）
+4. 服务器装 nginx/git/node，把代码拉到 `/var/www/600days`（第 9.1–9.2 节）
+5. 用 systemd 起上传服务，用 `deploy/600days-api.service`（第 9.3 节）
+6. 拷 `nginx.conf.example` 到 `/etc/nginx/conf.d/`、改域名和目录、reload（第 9.4 节）
+7. 域名 A 记录指向 ECS、安全组放行 80/443（第 11 节），有证书再开 HTTPS（第 12 节）
 
 ## 目录
 
 1. [本地预览](#1-本地预览)
 2. [文件结构](#2-文件结构)
 3. [怎么改文字](#3-怎么改文字)
-4. [怎么换照片](#4-怎么换照片)
-5. [小数字口径（天数 / 小时 / 饭）](#5-小数字口径天数--小时--饭)
-6. [彩蛋](#6-彩蛋)
-7. [缓存与版本号](#7-缓存与版本号)
+4. [照片：上传 / 替换占位图](#4-照片上传--替换占位图)
+5. [视频：怎么加](#5-视频怎么加)
+6. [未来清单](#6-未来清单)
+7. [每个页面的动效](#7-每个页面的动效)
 8. [推到 GitHub 私有仓库](#8-推到-github-私有仓库)
 9. [部署到阿里云 ECS](#9-部署到阿里云-ecs)
 10. [私有仓库鉴权：SSH Deploy Key vs HTTPS + PAT](#10-私有仓库鉴权ssh-deploy-key-vs-https--pat)
-11. [Nginx 配置](#11-nginx-配置)
-12. [域名、A 记录、安全组、备案](#12-域名a-记录安全组备案)
-13. [HTTPS 证书](#13-https-证书)
-14. [日常更新四行小抄](#14-日常更新四行小抄)
+11. [域名、A 记录、安全组、备案](#11-域名a-记录安全组备案)
+12. [HTTPS 证书](#12-https-证书)
+13. [日常更新四行小抄](#13-日常更新四行小抄)
+14. [备份、迁移、回滚](#14-备份迁移回滚)
 15. [可改动清单](#15-可改动清单)
 16. [照片替换清单（photo-01 ~ photo-12）](#16-照片替换清单photo-01--photo-12)
 17. [验收清单](#17-验收清单)
-18. [回滚办法](#18-回滚办法)
-19. [常见问题](#19-常见问题)
-20. [待填项清单](#20-待填项清单)
+18. [常见问题](#18-常见问题)
+19. [待填项清单](#19-待填项清单)
 
 ---
 
 ## 1. 本地预览
 
-**最直接：双击 `E:\600\index.html`。** 所有资源都是相对路径（如 `./images/photo-01.jpg`），`file://` 打开也能正常显示图片、动画、灯箱和彩蛋。
+### 1.1 只看页面（不需要装任何东西）
 
-想模拟线上 HTTP 环境（有些浏览器的行为在 `file://` 下略有差异），可以起一个临时静态服务：
+双击 `E:\600\index.html`。6 个页面之间用顶部导航互相跳转，照片墙、故事时间轴、灯箱、彩蛋、打字机都能看；照片墙里显示的是渐变占位图。
+
+这种模式下**不能真的上传照片/视频**（没有服务器接口），点了会提示；未来清单会存在你当前浏览器里（`localStorage`），换浏览器就看不到。
+
+### 1.2 连上传功能一起本地试（推荐）
+
+需要 Node.js 18 或更高版本（`node -v` 查看；只有页面的话不需要）。在本机执行：
 
 ```bat
 cd E:\600
-python -m http.server 8000
+node server/server.js --static
 ```
 
-然后浏览器打开 <http://localhost:8000/>。没有 `python` 命令就试 `py -m http.server 8000`。看完在终端按 `Ctrl+C` 停掉。
+然后浏览器打开 <http://localhost:3001>。这个模式会：
 
-改完文件刷新页面即可；如果看到的是旧内容，用 `Ctrl+F5` 强制刷新（见第 7、19 节）。
+- 用同一个 Node 服务同时提供页面和 `/api/` 接口；
+- 第一次运行自动创建 `media/uploads/`、`media/uploads.json`、`data/plans.json`（都在 `.gitignore` 里，不进仓库）；
+- 上传暗号默认是 `600days`，可以在启动前用环境变量改（见第 9.3 节）。
+
+停掉服务：终端里按 `Ctrl+C`。
+
+> 不想装 Node 也可以直接双击预览，只是上传/同步清单用不了。
 
 ## 2. 文件结构
 
 ```text
-600/                     ← 仓库根 = 站点根（不要建子目录）
-├── index.html           # 页面结构 + 全部文字（用 <!-- 可改：xxx --> 注释标记可改位置）
-├── style.css            # 样式（奶油白底、低饱和暖粉主色、375px 优先）
-├── main.js              # 天数计算 / 数字动画 / 滚动淡入 / 灯箱 / 彩蛋；顶部是唯一配置块
-├── images/
-│   ├── photo-01.webp    # 首屏主图 + 照片墙第 1 格（webp 优先）
-│   ├── photo-01.jpg     # 同名 jpg 回退（<picture> 回退用）
-│   ├── photo-02.webp    # 时间轴节点 1 + 照片墙第 2 格
-│   ├── photo-02.jpg
-│   ├── ...
-│   ├── photo-12.webp    # 照片墙第 12 格
-│   └── photo-12.jpg
-├── README.md            # 本文档
-├── .gitignore           # 不把系统/编辑器垃圾文件提交进仓库
-└── nginx.conf.example   # 服务器 Nginx 配置示例（只是示例文件，Nginx 不会自动加载它）
+600/                        ← 仓库根 = 站点根（Nginx 的 root 指这里）
+├── index.html              # 首页：600 天 + 天数计数器 + 板块入口 + 小统计 + 结尾
+├── story.html              # 我们的故事：6 节点时间轴（滚动进度线 + 图片视差）
+├── gallery.html            # 照片墙：上传照片 + 灯箱（左右键 / Esc）
+├── videos.html             # 视频角：上传视频 + 点击播放
+├── future.html             # 未来清单：打勾 / 添加 / 删除，服务器同步
+├── letter.html             # 想对你说：打字机情话 + 结尾
+├── style.css               # 全站样式（引用时带 ?v=2 版本号）
+├── main.js                 # 全站脚本 + 顶部配置块（引用时带 ?v=2）
+├── images/                 # 12 组占位图：photo-01 ~ photo-12，各 webp + jpg
+├── media/                  # 上传的照片/视频（运行时生成，不进 git）
+│   ├── uploads/
+│   └── uploads.json
+├── data/
+│   ├── plans.seed.json     # 未来清单的初始 10 条（进 git）
+│   └── plans.json          # 运行时清单（不进 git，删掉会按 seed 重置）
+├── server/
+│   └── server.js           # 上传/清单接口，零依赖 Node（也可 --static 当本地服务器）
+├── deploy/
+│   └── 600days-api.service # systemd 服务示例
+├── nginx.conf.example      # Nginx 配置示例（含 /api/ 反向代理）
+├── README.md
+└── .gitignore
 ```
 
-要点：
+几个要点：
 
-- 图片全部用 `<picture>`：先试 webp、失败回退 jpg，并带 `loading="lazy"`（延迟加载）。
-- 所有资源都是相对路径（`./style.css`、`./images/photo-01.jpg`），没有以 `/` 开头的绝对路径，所以站点放在服务器任何目录下都能跑。
-- 站点里没有任何外链（字体、图标、统计脚本都没有），断网也能完整显示。
+- 页面全部用相对路径（`./style.css`、`./images/photo-01.jpg`），站点放在服务器任何目录都能跑。
+- 页面里没有任何外链（字体、图标、统计脚本都没有），断网也能完整显示。
+- 改过 CSS/JS 后把 6 个 HTML 里的 `?v=2` 一起改成 `?v=3`，否则老访客可能拿到旧缓存（见第 13 节）。
 
 ## 3. 怎么改文字
 
-**所有文字都在 `index.html` 里**，`main.js` 里没有散落文案（那边只有起始日、每天几顿饭、计数器时长这类数字配置）。
+**所有页面文案都在各自的 HTML 里**，`main.js` 里没有正文文案（只有数字配置）。改法：在编辑器里搜 `可改：`，逐个改。
 
-改文字的方法：在编辑器里搜索 `可改：`，逐条跳到对应位置改。锚点长这样：
-
-```html
-<!-- 可改：首屏大标题（数字由 main.js 按起始日实时更新，不用改） -->
-<h1>……</h1>
-```
-
-锚点就是普通 HTML 注释，不影响页面显示；有的锚点后面带括号说明（如首屏大标题、情话段落），在编辑器里搜索表中的锚点文字就能命中。
-
-页面区块与锚点对照（搜索锚点即 `<!-- 可改：下面这段 -->` 中的文字）：
-
-| 区块 | 内容 | 搜索锚点 |
+| 想改什么 | 文件 | 搜索 |
 | --- | --- | --- |
-| 网页标签页 | 浏览器标签上显示的标题 | `可改：网页标题` |
-| 首屏 | 日期区间、大标题、副标题、我们俩的一句话、主图（webp/jpg 文件名和 alt 也在这里改） | `可改：首屏日期区间`、`可改：首屏大标题`、`可改：首屏副标题`、`可改：首屏的一句话`、`可改：首屏主图` |
-| 首屏下滑 | 下滑提示文字 | `可改：下滑提示` |
-| 天数计数器 | 计数器上方的说明文字 | `可改：天数说明` |
-| 时间轴 | 区块标题 + 6 个节点（日期、标题、正文） | `可改：时间轴标题`、`可改：时间轴节点1` ~ `可改：时间轴节点6` |
-| 照片墙 | 区块标题 + 每张照片的 alt 说明（换图时改） | `可改：照片墙标题`、`可改：照片墙照片说明` |
-| 小数字清单 | 600 天 / 约 14400 小时 / 约 1200 顿饭等条目 | `可改：小数字清单` |
-| 情话段落 | 3~5 句情话（一行一句） | `可改：情话段落` |
-| 结尾 | 「以后还有很多个 600 天」 | `可改：结尾` |
-| 页脚 | 页脚的名字与日期 | `可改：页脚名字与日期` |
-| 彩蛋 | 连点标题 5 次浮出的那段话 | `可改：彩蛋文字` |
+| 浏览器标签标题 | 各页 `*.html` | `可改：网页标题` |
+| 首页大标题、副标题、日期、那句「我们俩的一句话」 | `index.html` | `可改：首屏` |
+| 首屏主图（换图 + alt） | `index.html` | `可改：首屏主图` |
+| 首页 5 个入口卡片 | `index.html` | `可改：板块入口卡片` |
+| 时间轴 6 个节点（日期 / 标题 / 一句话 / 图） | `story.html` | `可改：时间轴节点1` ~ `可改：时间轴节点6` |
+| 照片墙 / 视频角 / 未来清单 / 想对你说的页头标题和说明 | 对应 `*.html` | `可改：页面标题与说明` |
+| 情话段落（3-5 句） | `letter.html` | `可改：情话段落` |
+| 落款 | `letter.html` | `可改：落款` |
+| 结尾「以后还有很多个 600 天」 | `index.html`、`letter.html` | `可改：结尾` |
+| 彩蛋文字（连点首屏标题 5 次） | `index.html` | `可改：彩蛋文字` |
+| 起始日 / 每天几顿饭 / 数字滚动时长 | `main.js` 顶部配置块 | `START_DATE`、`MEALS_PER_DAY`、`COUNT_DURATION` |
+| 未来清单初始条目 | `data/plans.seed.json`（首次启动才读） | 直接改 JSON，或在网页上增删 |
 
-精确的「文件:行号」见第 15 节的可改动清单（行号随文件改动会漂移，**以搜索锚点为准**）。
+说明：
 
-注意：
+- 只改 HTML 文字不用动版本号（HTML 不缓存），存盘刷新即可。
+- 不要删标签、不要动 `class`、`<picture>` 里的路径；只改标签中间的文字。
+- 行号会随改动漂移，**以搜索锚点为准**。
 
-- 只改文字不用改版本号（`?v=1`），HTML 不缓存，存盘刷新就能看到。
-- 不要删标签、不要动 `<picture>` / `<img>` / `class` 属性，只改标签中间的文字。
-- `main.js` 里 `START_DATE`、`MEALS_PER_DAY`、`COUNT_DURATION` 是数字配置，见第 5 节；`main.js` 里没有 HTML 注释锚点，但配置块每行有 `// 可改：……` 的文字注释，直接搜变量名最快。
+## 4. 照片：上传 / 替换占位图
 
-## 4. 怎么换照片
+### 4.1 方式 A：网页上传（推荐，她也能用）
 
-### 4.1 规则
+1. 打开「照片墙」页，点右上角「添加照片」；
+2. 第一次会弹出暗号框，输入暗号（默认 `600days`，见第 9.3 节改）；
+3. 从手机/电脑里选照片，可以一次多选；
+4. 上传完成会自动刷新，照片保存在服务器 `media/uploads/`，**你们俩打开都能看到**；
+5. 想删：点开照片 → 底部「删除这一张」（需要暗号）。
 
-- 共 12 组照片：`images/photo-01` ~ `images/photo-12`，**每组两个文件**：`.webp` 和 `.jpg`。
-- 文件名、扩展名、大小写**全部保持不变**（`photo-01.webp` 不能写成 `Photo-01.webp` 或 `photo-1.webp`）。
-- 替换时 **webp 和 jpg 两个都换**：现代浏览器优先用 webp，老浏览器用 jpg。只换一个会出现「同一个人看到新旧两张图」或「老浏览器看到旧图」。
-- 建议尺寸 4:3（如 1200×900），单张 ≤ 200KB；12 组（24 个文件）总量控制在 6MB 内。
-- 换完在浏览器里刷新检查：F12 → Network 面板看图片是否 200，Console 是否报错。
-- 每张照片的 `alt` 说明文字（图片加载失败时显示、读屏软件朗读）在 `index.html` 的 `可改：照片墙照片说明` 锚点附近，换图时顺手改成「这张照片拍的是什么」。
+支持 jpg / png / webp / gif；前端单张限制 20MB，服务端硬限制 200MB（`MAX_UPLOAD_MB`）。
 
-### 4.2 步骤
+### 4.2 方式 B：替换占位图（不用上传时）
 
-1. 选好照片，裁成 4:3，导出成 `photo-XX.jpg` 和 `photo-XX.webp` 两个文件。
-2. 覆盖 `E:\600\images\` 里的同名文件（12 组逐一替换）。
-3. 双击 `index.html` 刷新，检查首屏、时间轴、照片墙里显示的是否是新照片。
-4. 按第 17 节跑一次体积检查，确认没超标。
+`images/` 里有 12 组占位图：`photo-01` ~ `photo-12`，每组 `webp` + `jpg` 两个文件。
 
-导出 webp 的简单办法：用系统图片工具/「画图」导出 jpg；webp 可用在线转换（如 Squoosh）或本机装了 ImageMagick 时用命令：
+- 想固定放几张真照片：把真照片导出成同名文件（两个都换）覆盖即可，比如 `photo-01.jpg` + `photo-01.webp`；
+- 建议裁成 **4:3**（如 1200×900），单张 ≤200KB，12 组总量控制在 **6MB 以内**（这是静态图，走 git；上传的原图不算在这里，但服务器的出网带宽有限，也别太大）；
+- 换图后占位图右上角的「替换：photo-XX.jpg」小字会随文件替换自然消失；
+- 图片缺失或加载失败时，页面显示渐变块 + 文件提示，布局不会塌。
 
-```bat
-rem 裁剪成 1200x900（4:3，短边填满后居中裁切），可选
-magick 原图.jpg -resize "1200x900^" -gravity center -extent 1200x900 -quality 82 photo-01.jpg
-rem 由 jpg 生成 webp
-magick photo-01.jpg -quality 80 photo-01.webp
-```
+### 4.3 两种方式怎么选
 
-（没装 ImageMagick 就跳过命令，用图形工具导出同样尺寸即可。）
+- 有大量照片、想随时加、想让她自己加：用网页上传（方式 A）。
+- 只挑十来张精修图当门面、希望随代码一起备份：替换 `images/`（方式 B）。
+- 两种可以同时用：照片墙会先显示上传的照片，再用占位图补齐 12 格。
 
-### 4.3 换图后的缓存问题
+### 4.4 上传照片存在哪、会不会被 git 覆盖
 
-图片地址不带版本号，Nginx 又给图片设了 30 天缓存，所以**换同名图片后，访客可能最长 30 天还看到旧图**（你自己 `Ctrl+F5` 强刷通常就好）。想立刻让所有人看到新图，有两条路：
+在服务器 `media/uploads/`，文件名自动生成，**不进 git**；`git pull` 不会删它们（第 9.2 节的 rsync 命令也加了排除）。备份见第 14 节。
 
-- 把图片文件名改成新名字（如 `photo-01-2.jpg`），同时改 `index.html` 里对应 `src` / `srcset`（改两处：webp 的 `srcset`、jpg 的 `src`）；
-- 或者给图片地址加版本号，如 `./images/photo-01.jpg?v=2`（同样要改 `index.html`）。
+## 5. 视频：怎么加
 
-## 5. 小数字口径（天数 / 小时 / 饭）
+1. 打开「视频角」页，点「添加视频」；
+2. 输入暗号，选视频（可多选）；
+3. 上传后显示为卡片，点一下全屏播放（用浏览器原生进度条，可全屏）；
+4. 删除：播放浮层底部「删除这一张」（需要暗号）。
 
-页面上的数字**不是手写死的**，`main.js` 顶部只有一个配置块（带「可改：」中文注释），按访客设备的当天日期实时计算：
+建议：
 
-| 显示 | 计算方式 | 2026-11-30（第 600 天）当天 |
-| --- | --- | --- |
-| 天数 | 今天与 `START_DATE` 的日期差（自然日，不看具体时刻） | 600 |
-| 小时 | 天数 × 24 | 约 14400 |
-| 顿饭 | 天数 × `MEALS_PER_DAY`（估算） | 约 1200 |
+- 格式用 **mp4（H.264）** 兼容性最好；webm/mov 多数手机也能放；
+- 单段 **30MB 以内**，太长在手机流量下会很慢；
+- 服务器单文件上限 200MB（`deploy/600days-api.service` 里的 `MAX_UPLOAD_MB`，同步改 Nginx 的 `client_max_body_size`）。
 
-- 起始日：`var START_DATE = "2025-04-09";`。想改起始日就改这里，格式必须是 `"YYYY-MM-DD"`，改完刷新看天数对不对。
-- 每天几顿饭：`var MEALS_PER_DAY = 2;`，只是「约 N 顿饭」的估算参数，改成 3 就按每天 3 顿算。
-- 计数器滚动时长：`var COUNT_DURATION = 1800;`（毫秒）—— 天数计数器从 0 滚到目标值的用时，默认 1800 毫秒（1.8 秒）。想更快改 1200，想更慢改 2600，改太小会看不清数字。
-- 「约」是字面意思：按整天数估算，不精确到小时、不区分早中晚，属于轻量统计。
-- 时区：按访客设备本地日期计算，服务器时间不影响显示（纯前端）。不同时区的访客可能差一天，属预期。
-- 第 600 天之后：继续显示 601、602……不会停在 600。
-- 自检：2026-11-29 打开应显示 599，2026-11-30 显示 600，2026-12-01 显示 601。
+## 6. 未来清单
 
-## 6. 彩蛋
+- 点圆圈打勾/取消，顶部进度条和「完成 X / Y」会跟着变；
+- 在输入框写一件想做的事，点「加上」；
+- 每条右边有 `×` 可以删（触屏上常显、桌面上悬停出现）；
+- 清单存在服务器 `data/plans.json`，两个人打开都能看到、都能改；
+- 纯本地双击预览时，清单存在你浏览器的 `localStorage` 里（不跨设备）。
 
-- 连续点击首屏大标题 **5 次**，会浮出一段话（手机上同样可点）。
-- 想改这段话：`index.html` 搜 `可改：彩蛋文字`。
-- 关闭浏览器 JavaScript 或 JS 报错时，彩蛋不出现，正文文字和图片不受影响。
+修改初始清单：`data/plans.seed.json` 只在服务器**第一次启动**（`data/plans.json` 不存在）时读取。运行中想让清单回到初始 10 条，删掉服务器上的 `data/plans.json` 再重启服务即可；平时直接在网页上增删更省事。
 
-## 7. 缓存与版本号
+## 7. 每个页面的动效
 
-`index.html` 里引用样式和脚本时带了版本号查询串：
-
-```html
-<link rel="stylesheet" href="./style.css?v=1">
-<script src="./main.js?v=1" defer></script>
-```
-
-规则：
-
-- **改了 `style.css` 或 `main.js` → 把 `?v=1` 改成 `?v=2`**（两处都改，下次再 +1）。这样浏览器会当成新文件重新下载，老访客立刻看到新样式/新逻辑。
-- 只改 `index.html` 的文字或换图片，**不用**动版本号（HTML 本身不缓存）。
-- 原因：Nginx 把 css/js/图片设成了 30 天缓存（第 11 节），靠版本号查询串打破缓存。
-- 图片是例外：图片地址没带版本号，换同名图片可能命中缓存，处理办法见 4.3 和 19 节。
+- **首页**：鼠标移动时背景光斑轻微视差；天数计数器滚到视野内从 0 增长；入口卡片悬停 3D 倾斜；连续点大标题 5 次浮出彩蛋。
+- **我们的故事**：左侧进度线随滚动生长；时间轴图片轻微视差；节点逐条淡入。
+- **照片墙**：悬停放大；灯箱支持 ←/→ 切换、Esc 关闭、点背景关闭；上传时显示进度；新照片淡入。
+- **视频角**：卡片悬停播放键放大；点开全屏播放层。
+- **未来清单**：打勾有画圆动画、文字划线；进度条平滑增长；新条目滑入。
+- **想对你说**：进场后逐字打出情话（点一下信纸可直接看完）。
+- **全站**：导航滚动后变毛玻璃、页面淡入、滚动淡入；系统开启「减少动态效果」时会自动降级。
 
 ## 8. 推到 GitHub 私有仓库
 
-### 8.1 建仓库（网页操作）
+### 8.1 建仓库
 
 GitHub 右上角 **+** → **New repository**：
 
-- Repository name：`600days`（建议，和 README 里的地址一致）
+- Repository name：`600days`（建议）
 - 可见性：**Private**
-- **不要**勾选 "Add a README file"、"Add .gitignore"、"Choose a license"（会生成额外提交，和本地历史冲突）
+- **不要**勾 "Add a README file" / "Add .gitignore" / "Choose a license"
 
 点 **Create repository**。
 
-### 8.2 本机配置 remote 并推送
+### 8.2 本机推上去
 
-本机 `E:\600` 已经 `git init` 并完成首次提交（仓库根 = 站点根）。只需配 remote 再 push：
+本机 `E:\600` 已经 `git init` 并完成首次提交。配 remote 再 push：
 
 ```bat
 cd E:\600
@@ -220,30 +220,11 @@ git remote add origin https://github.com/<你的GitHub用户名>/600days.git
 git push -u origin main
 ```
 
-- `git branch --show-current` 应该输出 `main`。如果是 `master`，先改名：`git branch -M main`。
-- 如果提示 `remote origin already exists`：改用
-  `git remote set-url origin https://github.com/<你的GitHub用户名>/600days.git`。
-- push 时按提示在浏览器里登录 GitHub 授权（或用第 10 节的 PAT）。
+- 分支不是 `main` 就先 `git branch -M main`；
+- 提示 `remote origin already exists` 时用 `git remote set-url origin ...`；
+- push 时按提示登录 GitHub。
 
-### 8.3 git 身份检查
-
-提交作者信息来自 git 配置，第一次用先确认：
-
-```bat
-git config --global user.name
-git config --global user.email
-```
-
-输出为空就设置（邮箱用你的 GitHub 注册邮箱）：
-
-```bat
-git config --global user.name "胡宇航"
-git config --global user.email "你的GitHub注册邮箱"
-```
-
-### 8.4 从零兜底命令（换电脑 / 本地没有仓库时）
-
-如果 `E:\600` 里没有 `.git`（比如只拷了文件），从零初始化：
+### 8.3 从零兜底（换电脑 / 没有 .git）
 
 ```bat
 cd E:\600
@@ -255,99 +236,134 @@ git remote add origin https://github.com/<你的GitHub用户名>/600days.git
 git push -u origin main
 ```
 
-push 成功后刷新 GitHub 仓库页，确认能看到 `index.html`、`images/` 等文件，且仓库显示 **Private**。
+`.gitignore` 已经排除上传的媒体、运行时清单、系统垃圾文件；仓库里只放代码和静态素材。
 
 ## 9. 部署到阿里云 ECS
 
-### 9.1 服务器环境
+### 9.1 装环境
 
 ```bash
 # Ubuntu / Debian
-sudo apt update && sudo apt install -y nginx git rsync
+sudo apt update && sudo apt install -y nginx git rsync nodejs
+node -v   # 需要 18 或更高；版本太低再按下面装
+# 版本不够时（Ubuntu/Debian）：
+# curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# sudo apt install -y nodejs
 
 # Alibaba Cloud Linux / CentOS / Rocky（老系统把 dnf 换成 yum）
-sudo dnf install -y nginx git rsync
-
-nginx -v
-sudo systemctl enable --now nginx
+sudo dnf install -y nginx git rsync nodejs
+node -v
+# 版本不够时（RHEL 系）：
+# sudo dnf module reset nodejs -y && sudo dnf module enable nodejs:20 -y && sudo dnf install -y nodejs
 ```
 
-已装过 nginx / git 可跳过安装。确认磁盘空间：`df -h /var/www`。
+确认磁盘：`df -h /var/www`。
 
-### 9.2 情形 A：目录已存在且非空（以前手动拷过文件）
+### 9.2 把代码拉到站点目录
+
+**情形 A：`/var/www/600days` 已存在且非空**（以前手传过文件）——先备份，再同步，**排除服务器上的上传数据**：
 
 ```bash
-# 1) 先备份，出错能整目录回滚
+# 1) 备份（出错可整目录回滚）
 sudo cp -a /var/www/600days /var/www/600days.bak.$(date +%Y%m%d%H%M)
 
-# 2) 临时目录 clone 一份（SSH deploy key 见第 10 节，先配好）
+# 2) 临时目录 clone（鉴权方式见第 10 节，先配好）
 sudo git clone git@github-600days:<你的GitHub用户名>/600days.git /tmp/600days-clone
 
-# 3) 同步到站点目录；--delete 会删掉站点目录里"仓库中没有"的文件
-sudo rsync -a --delete /tmp/600days-clone/ /var/www/600days/
+# 3) 同步到站点目录；排除上传媒体和运行时清单，否则 --delete 会把它们删掉
+sudo rsync -a --delete \
+  --exclude 'media/uploads/' \
+  --exclude 'media/uploads.json' \
+  --exclude 'data/plans.json' \
+  /tmp/600days-clone/ /var/www/600days/
 
-# 4) 清理临时目录
+# 4) 清理
 sudo rm -rf /tmp/600days-clone
 ```
 
-说明：
+同步后 `/var/www/600days` 里带着 `.git`，以后直接 `git pull`。
 
-- 第 3 步连 `.git` 一起同步，所以 `/var/www/600days` 之后就是正常的 git 仓库，以后直接 `git pull`。
-- `--delete` 不手软：执行前确认第 1 步备份成功（`ls -ld /var/www/600days.bak.*`）。
-- 如果原来那堆文件里有你唯一的一份照片原图，先拷到本机再执行。
-
-### 9.3 情形 B：空目录 / 全新服务器
+**情形 B：空目录 / 全新服务器**：
 
 ```bash
 sudo mkdir -p /var/www
 sudo git clone git@github-600days:<你的GitHub用户名>/600days.git /var/www/600days
 ```
 
-（HTTPS 方式把 URL 换成 `https://github.com/<你的GitHub用户名>/600days.git`，鉴权见第 10 节。）
-
-### 9.4 目录属主与 www-data 读权限
-
-- Nginx 以 `www-data`（Debian/Ubuntu）或 `nginx`（RHEL 系）用户读取站点文件，需要「目录可进入 + 文件可读」，即 `755` / `644` —— git clone 出来默认就是这样，**通常不用改**。
-- 保持 `root` 所有即可，**不要 `chmod -R 777`**。以后 `sudo git pull` 以 root 写文件，权限仍是 644，Nginx 照样能读。
-- 验证 Nginx 能读：
+### 9.3 启动上传服务（systemd）
 
 ```bash
-ls -ld /var/www /var/www/600days
-sudo -u www-data test -r /var/www/600days/index.html && echo "nginx 可读 OK"
-# RHEL 系把 www-data 换成 nginx
-```
-
-- 如果之前手传文件导致权限混乱，统一修一下：
-
-```bash
+# 1) 运行时目录 + 权限（Node 服务以 www-data 运行，需要能写 media/ 和 data/）
+sudo mkdir -p /var/www/600days/media/uploads
 sudo chown -R root:root /var/www/600days
 sudo find /var/www/600days -type d -exec chmod 755 {} \;
 sudo find /var/www/600days -type f -exec chmod 644 {} \;
+sudo chown -R www-data:www-data /var/www/600days/media /var/www/600days/data
+
+# 2) 安装服务
+sudo cp /var/www/600days/deploy/600days-api.service /etc/systemd/system/600days-api.service
+sudo vi /etc/systemd/system/600days-api.service
+#    确认：ExecStart 里的 node 路径（command -v node 看）
+#    改成你的暗号：Environment=EDIT_CODE=600days
+#    需要改端口/上限也在这里
+
+# 3) 启动
+sudo systemctl daemon-reload
+sudo systemctl enable --now 600days-api
+sudo systemctl status 600days-api --no-pager
+
+# 4) 本地自测
+curl -s http://127.0.0.1:3001/api/health
+```
+
+想看日志：`sudo journalctl -u 600days-api -f`。
+
+**暗号说明**：默认 `600days`，改完 systemd 后 `sudo systemctl daemon-reload && sudo systemctl restart 600days-api`。已经输过暗号的手机/浏览器会记住旧暗号，换暗号后第一次上传会提示重新输入。想彻底关闭校验（不推荐）：`Environment=EDIT_CODE=`（空字符串）。
+
+### 9.4 Nginx
+
+```bash
+cd /var/www/600days
+sudo cp nginx.conf.example /etc/nginx/conf.d/600days.conf
+sudo vi /etc/nginx/conf.d/600days.conf
+#    只改两处：server_name 你的域名、root /var/www/600days（目录一致就不用动）
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+配置里已经把 `/api/` 反向代理到 `127.0.0.1:3001`，并把上传大小放到 200m；页面和图片仍由 Nginx 直接读磁盘。
+
+验证：
+
+```bash
+curl -I http://your-domain.com          # 200，且 Cache-Control: no-cache
+curl -s http://your-domain.com/api/health   # {"ok":true,...}
+```
+
+如果看到「Welcome to nginx!」，禁用默认站点：
+
+```bash
+# Debian / Ubuntu
+sudo rm -f /etc/nginx/sites-enabled/default
+# RHEL / CentOS / Alibaba Cloud Linux
+sudo rm -f /etc/nginx/conf.d/default.conf
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
 ## 10. 私有仓库鉴权：SSH Deploy Key vs HTTPS + PAT
 
-私有仓库在服务器上 `git pull` 需要鉴权，两种方式选一种。
+服务器上 `git pull` 需要鉴权，两种方式选一种。
 
 ### 10.1 SSH Deploy Key（推荐：只读、不过期、权限最小）
-
-在服务器上执行（**用哪个用户 pull 就以哪个用户生成**；下面以 `root` + `sudo` 为例）：
 
 ```bash
 ssh-keygen -t ed25519 -C "600days-deploy" -f ~/.ssh/600days_deploy -N ""
 cat ~/.ssh/600days_deploy.pub
 ```
 
-复制输出的一整行公钥，然后：
+GitHub 仓库页 → **Settings** → **Deploy keys** → **Add deploy key**：Title 填 `ecs-600days`，粘贴公钥，**不要勾** "Allow write access"。
 
-GitHub 仓库页 → **Settings** → **Deploy keys** → **Add deploy key**
-
-- Title：`ecs-600days`
-- Key：粘贴上面复制的公钥
-- **不要勾** "Allow write access"（服务器只需要读，最小权限）
-- Add key
-
-配置 SSH 别名（推荐，避免和服务器上其他 GitHub key 互相抢占；直接用 `git@github.com:...` 也可以，但别名更稳）：
+配置 SSH 别名（以 root 部署为例，用的是 `/root/.ssh`）：
 
 ```bash
 cat >> ~/.ssh/config <<'EOF'
@@ -359,396 +375,216 @@ Host github-600days
 EOF
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/config ~/.ssh/600days_deploy
+ssh -T git@github-600days   # 提示 successfully authenticated 就对了
 ```
 
-测通（看到 `You've successfully authenticated, but GitHub does not provide shell access.` 就对了）：
+之后 clone / 改 remote 都用 `git@github-600days:<用户名>/600days.git`。
 
-```bash
-ssh -T git@github-600days
-```
+### 10.2 HTTPS + PAT（应急用，会过期）
 
-克隆 / 修改 remote：
+GitHub → Settings → Developer settings → Personal access tokens → 生成 Fine-grained token，仓库只选 `600days`、Contents 只读，过期时间尽量短。clone 时把 token 写进 URL。
 
-```bash
-# 首次克隆
-sudo git clone git@github-600days:<你的GitHub用户名>/600days.git /var/www/600days
+**结论：长期部署用 10.1 的 SSH Deploy Key**；PAT 只在临时拉取时用，用完删掉。Token、证书私钥都不要提交进 git。
 
-# 已有仓库：改 remote
-cd /var/www/600days
-sudo git remote set-url origin git@github-600days:<你的GitHub用户名>/600days.git
-```
+## 11. 域名、A 记录、安全组、备案
 
-注意：`sudo` 执行时用的是 **root 的 `~/.ssh`**（即 `/root/.ssh`）。如果以后想让普通用户 pull，就在那个用户家目录里重新生成 key、加一次 Deploy Key，保持「生成 key 的用户」和「执行 pull 的用户」一致。
-
-### 10.2 HTTPS + PAT（能拉，但会过期，长期放服务器有风险）
-
-1. 生成 token：GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
-   - Repository access：只选 `600days`
-   - Permissions：Contents 选 **Read-only**（拉代码只需要读）
-   - Expiration：尽量短（如 90 天，最长 1 年）
-2. 克隆（token 写在 URL 里）：
-
-```bash
-sudo git clone https://<你的GitHub用户名>:<你的PAT>@github.com/<你的GitHub用户名>/600days.git /var/www/600days
-```
-
-风险与注意：
-
-- token 会留在 shell 历史（`~/.bash_history`）、命令回显、`/var/www/600days/.git/config` 的 remote URL 里；谁看到这些文件谁就能读你的私有仓库。
-- token 到期后 `git pull` 会 403，需要重新生成并 `git remote set-url` 换新。
-- 想少暴露一点：把 token 写进 `~/.git-credentials`（`chmod 600`），remote 里不带 token；但仍然是文件里的明文，且照样过期。
-
-**结论：长期部署用 10.1 的 SSH Deploy Key（只读、不过期、权限最小）。PAT 只适合临时拉一次或应急，用完就换掉/删掉。** 另外：证书私钥、PAT 都不要提交进 git。
-
-## 11. Nginx 配置
-
-### 11.1 安装配置
-
-仓库里的 `nginx.conf.example` 是一份可直接用的示例：只需改两处。
-
-```bash
-cd /var/www/600days
-sudo cp nginx.conf.example /etc/nginx/conf.d/600days.conf
-sudo vi /etc/nginx/conf.d/600days.conf
-```
-
-只改这两处：
-
-- `server_name your-domain.com;` → 改成你的域名
-- `root /var/www/600days;` → 改成你的站点目录（默认就是它，目录没改就不用动）
-
-（文件末尾 443 段的证书路径等申请到证书后再改，见第 13 节。）
-
-校验并生效：
-
-```bash
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
-`nginx -t` 显示 `syntax is ok` / `test is successful` 才 `reload`；报错就别 reload，按报错行号改配置。
-
-### 11.2 看到「Welcome to nginx!」怎么办
-
-默认站点抢占了 80 端口，禁用掉：
-
-```bash
-# Debian / Ubuntu
-sudo rm -f /etc/nginx/sites-enabled/default
-
-# RHEL / CentOS / Alibaba Cloud Linux（删前确认它确实是默认站）
-sudo rm -f /etc/nginx/conf.d/default.conf
-
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-### 11.3 配置在做什么
-
-| 配置 | 作用 |
-| --- | --- |
-| `root` / `index` | 站点目录、默认首页 |
-| `try_files $uri $uri/ /index.html` | 先找同名文件 → 再找目录 → 都没有就回首页；直接访问不存在的路径不会出现 Nginx 404 白屏 |
-| `expires -1`（`index.html`） | HTML 不缓存（等价 `Cache-Control: no-cache`），改完文案刷新即生效 |
-| `expires 30d`（css / js / 图片） | 静态资源长缓存，省流量；更新靠 `?v=数字` 版本号打破 |
-| `gzip` | 压缩 css / js / svg 等文本资源；html 默认就压缩，所以不用写进 `gzip_types`（写进去 `nginx -t` 会警告 duplicate MIME type） |
-| `deny` 隐藏文件 | 禁止访问 `/.git/config` 之类；`/.well-known/` 例外，留给证书验证 |
-| `access_log` / `error_log` | 访问日志、错误日志；出问题先看 error log |
-
-### 11.4 在服务器上自检
-
-```bash
-curl -I http://your-domain.com
-curl -I http://your-domain.com/style.css
-curl -I http://your-domain.com/.git/config
-```
-
-预期：第一条 `200` 且响应头有 `Cache-Control: no-cache`；第二条 `200` 且带 `Expires` / `max-age`；第三条 `403`（隐藏文件被挡住）。
-
-## 12. 域名、A 记录、安全组、备案
-
-1. **A 记录**：阿里云控制台 → 云解析 DNS → 你的域名 → 解析设置 → 添加记录
-   - 记录类型：`A`
-   - 主机记录：`@`（想用 `www.` 再单独加一条 `www`）
-   - 记录值：ECS 的**公网 IP**
-   - TTL：600
-   验证：`ping your-domain.com` 或 `nslookup your-domain.com`，解析出的应是 ECS 公网 IP。
-2. **安全组**：ECS 控制台 → 实例 → 安全组 → 配置规则 → 入方向 → 放行 `TCP 80`、`TCP 443`（授权对象 `0.0.0.0/0`）。SSH 的 `22` 建议只放行你常用的 IP。
+1. **A 记录**：阿里云 → 云解析 DNS → 域名 → 解析设置 → 添加记录：类型 `A`、主机记录 `@`（想用 `www` 再加一条）、记录值 = ECS **公网 IP**、TTL 600。
+2. **安全组**：ECS → 安全组 → 入方向 → 放行 `TCP 80`、`TCP 443`（授权对象 `0.0.0.0/0`）；SSH 的 22 建议只放行自己的 IP。
 3. **系统防火墙**（如果开了）：
 
 ```bash
-# Ubuntu（ufw）
-sudo ufw allow 'Nginx Full'      # 或 sudo ufw allow 80,443/tcp
-sudo ufw status
-
-# RHEL 系（firewalld）
-sudo firewall-cmd --permanent --add-service=http --add-service=https
-sudo firewall-cmd --reload
+# Ubuntu
+sudo ufw allow 'Nginx Full'
+# RHEL 系
+sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload
 ```
 
-4. **备案**：域名必须已备案，才能在大陆 ECS 上通过 80/443 正常访问（未备案会被拦截）。到阿里云备案控制台确认状态是「已备案」；网站内容与备案主体一致。
-5. 访问时直接 `http://your-domain.com`，不用带端口号。
+4. **备案**：域名必须已备案才能在大陆 ECS 的 80/443 正常访问；确认备案状态，网站内容与备案主体一致。
 
-## 13. HTTPS 证书
+## 12. HTTPS 证书
 
-### 13.1 方案 A：阿里云免费证书（域名已备案时推荐）
+### 方案 A：阿里云免费证书（备案域名推荐）
 
-1. 阿里云控制台 → **数字证书管理服务（SSL 证书）** → 免费证书 → 申请/创建证书（DV 单域名），按提示完成域名验证。
-2. 签发后点「下载」，选 **Nginx** 格式，得到一个 `.pem`（证书链）和一个 `.key`（私钥）。
-3. 上传到服务器（Windows PowerShell 里执行 scp，或用阿里云文件管理上传）：
-
-```powershell
-scp your-domain.com.pem your-domain.com.key root@<ECS公网IP>:/tmp/
-```
-
-4. 服务器上放好并收紧私钥权限：
+1. 阿里云 → 数字证书管理服务 → 免费证书 → 申请 DV 单域名，完成域名验证；
+2. 下载 **Nginx** 格式，得到 `.pem` + `.key`；
+3. 上传到服务器并放好：
 
 ```bash
 sudo mkdir -p /etc/nginx/ssl
+# 本机 PowerShell 上传示例：
+# scp your-domain.com.pem your-domain.com.key root@<ECS公网IP>:/tmp/
 sudo mv /tmp/your-domain.com.pem /tmp/your-domain.com.key /etc/nginx/ssl/
 sudo chmod 600 /etc/nginx/ssl/your-domain.com.key
 ```
 
-5. 改 Nginx 配置：把 `nginx.conf.example` 末尾 **443 段整段取消注释**，改那两行证书路径（③ 处），同时把 80 段里的 `return 301 https://...` 取消注释。
-6. 校验并生效，安全组放行 443：
+4. 把 `nginx.conf.example` 末尾 **443 段整段取消注释**，改两行证书路径；同时把 80 段里 `return 301 https://...` 取消注释；
+5. `sudo nginx -t && sudo systemctl reload nginx`；安全组放行 443。证书到期前重新申请、替换文件后 reload。
 
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-7. 浏览器访问 `https://your-domain.com` 看地址栏锁标。免费证书有有效期，到期前在阿里云控制台重新申请，按同样方式替换证书文件后 `nginx -t && systemctl reload nginx`。
-
-### 13.2 方案 B：certbot（Let's Encrypt，自动续期）
-
-前提：域名已解析到本机、80 端口可访问、当前 `nginx -t` 通过。
+### 方案 B：certbot（Let's Encrypt，自动续期）
 
 ```bash
 # Ubuntu / Debian
-sudo apt update && sudo apt install -y certbot python3-certbot-nginx
+sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com
-
-# RHEL / CentOS / Alibaba Cloud Linux
+# RHEL 系
 sudo dnf install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com
-```
-
-按提示填邮箱、同意协议、选择跳转 HTTPS。certbot 会自动改 Nginx 配置并配好 443。
-
-续期自检：
-
-```bash
 sudo certbot renew --dry-run
 ```
 
-注意：`certbot --nginx` 会直接改写 `/etc/nginx/conf.d/600days.conf`，和示例文件里的 443 段**二选一**，不要两边都启用。用 certbot 时，示例里的 443 注释段保持注释即可。阿里云安全组同样要放行 443。
+注意：`certbot --nginx` 会改写 Nginx 配置里的 443 段，和示例文件里的 443 注释段**二选一**，别两边都启用。
 
-## 14. 日常更新四行小抄
+## 13. 日常更新四行小抄
 
-本机改完文件后：
+本机改完文件：
 
 ```bat
 cd E:\600
 git add .
-git commit -m "更新：首屏文案"
+git commit -m "更新：照片墙文案"
 git push
 ```
 
-服务器上：
+服务器：
 
 ```bash
 cd /var/www/600days && sudo git pull
 ```
 
-然后手机/电脑刷新页面就能看到。**不需要构建、不需要 reload Nginx、不需要重启任何服务**（只有改了 Nginx 配置或证书才需要 `nginx -t` + reload）。
+刷新页面即可看到。**不需要构建、不需要 reload Nginx、不需要重启服务**（改了 Nginx 配置或证书才需要 `nginx -t` + reload）。上传的照片、视频和未来清单不受影响。
 
-提醒：
+- 改了 `style.css` 或 `main.js`：把 6 个 HTML 里的 `?v=2` 全局替换成 `?v=3` 再提交（下次再 +1）。
+- 只改文字、换 `images/` 里的图：不用动版本号（HTML 不缓存；同名图片可能命中 30 天缓存，见常见问题）。
+- 服务器上不要手改文件，所有改动都从本机 push。
 
-- 改了 `style.css` / `main.js`：先把 `index.html` 里的 `?v=1` 改成 `?v=2` 再提交。
-- 换的是同名图片：可能命中缓存，见 4.3 节。
+## 14. 备份、迁移、回滚
 
-## 15. 可改动清单
-
-在 `index.html` 里搜索 `可改：` 定位；行号以当前文件为准（改动文件后行号会漂移，**优先用搜索锚点**）。
-
-| 内容项 | 文件:行号 | 搜索锚点 |
-| --- | --- | --- |
-| 网页标签页标题 | index.html:7 | `可改：网页标题` |
-| 首屏日期区间（如 2025.04.09 — 2026.11.30） | index.html:20 | `可改：首屏日期区间` |
-| 首屏大标题 | index.html:22 | `可改：首屏大标题` |
-| 首屏副标题 | index.html:24 | `可改：首屏副标题` |
-| 首屏的一句话（我们俩的那句话） | index.html:26 | `可改：首屏的一句话` |
-| 首屏主图（photo-01 的 webp/jpg 文件名 + alt） | index.html:29 | `可改：首屏主图` |
-| 首屏下滑提示 | index.html:37 | `可改：下滑提示` |
-| 天数计数器说明文字 | index.html:45 | `可改：天数说明` |
-| 时间轴区块标题 | index.html:53 | `可改：时间轴标题` |
-| 时间轴节点 1（在一起，2025.04.09） | index.html:62 | `可改：时间轴节点1` |
-| 时间轴节点 2（第一个 520） | index.html:76 | `可改：时间轴节点2` |
-| 时间轴节点 3（第一次旅行） | index.html:90 | `可改：时间轴节点3` |
-| 时间轴节点 4（一起跨年） | index.html:104 | `可改：时间轴节点4` |
-| 时间轴节点 5（一周年，2026.04.09） | index.html:118 | `可改：时间轴节点5` |
-| 时间轴节点 6（第 600 天，2026.11.30） | index.html:132 | `可改：时间轴节点6` |
-| 照片墙区块标题 | index.html:149 | `可改：照片墙标题` |
-| 照片墙照片说明（alt，换图时改） | index.html:156 | `可改：照片墙照片说明` |
-| 小数字清单条目 | index.html:258 | `可改：小数字清单` |
-| 情话段落（3-5 句，一行一句） | index.html:290 | `可改：情话段落` |
-| 结尾「以后还有很多个 600 天」 | index.html:300 | `可改：结尾` |
-| 页脚名字与日期 | index.html:306 | `可改：页脚名字与日期` |
-| 彩蛋文字 | index.html:312 | `可改：彩蛋文字` |
-| 起始日 `START_DATE` | main.js:10 | `main.js` 里搜 `START_DATE` |
-| 每天几顿饭 `MEALS_PER_DAY` | main.js:12 | `main.js` 里搜 `MEALS_PER_DAY` |
-| 计数器滚动时长 `COUNT_DURATION` | main.js:14 | `main.js` 里搜 `COUNT_DURATION` |
-| CSS/JS 版本号 | index.html:12、index.html:330 | `style.css?v=1`、`main.js?v=1` |
-| 域名占位 | nginx.conf.example:21 | `nginx.conf.example` 里的 `your-domain.com` |
-| 站点目录占位 | nginx.conf.example:24 | `nginx.conf.example` 里的 `/var/www/600days` |
-
-说明：`index.html` 的锚点是 HTML 注释（完整形式 `<!-- 可改：xxx -->`，有的后面带括号补充说明），搜索上表「搜索锚点」列的字符串即可命中；`main.js`、`nginx.conf.example` 没有 HTML 注释锚点，按变量名 / 占位字符串搜索。
-
-## 16. 照片替换清单（photo-01 ~ photo-12）
-
-十二张照片都是「你自己填内容」，下面只是建议放什么，不编造事实。每张都要 `webp` + `jpg` 两份（见第 4 节）。
-
-| 文件 | 用在哪 | 建议放什么（内容你定） |
-| --- | --- | --- |
-| `photo-01` | 首屏主图 + 照片墙第 1 格 | 你们的第一张合照 / 最喜欢的一张合照，当封面 |
-| `photo-02` | 时间轴节点 1（在一起，2025.04.09）+ 照片墙第 2 格 | 刚在一起那天的照片：第一次见面 / 确定关系 |
-| `photo-03` | 时间轴节点 2（第一个 520）+ 照片墙第 3 格 | 第一次一起过节的照片：花、礼物、一起吃饭 |
-| `photo-04` | 时间轴节点 3（第一次旅行）+ 照片墙第 4 格 | 第一次一起旅行：目的地合影或路上抓拍 |
-| `photo-05` | 时间轴节点 4（一起跨年）+ 照片墙第 5 格 | 跨年那天的照片：倒计时、烟花、合照 |
-| `photo-06` | 时间轴节点 5（一周年，2026.04.09）+ 照片墙第 6 格 | 一周年当天的照片：蛋糕 / 礼物 / 纪念日合照 |
-| `photo-07` | 时间轴节点 6（第 600 天，2026.11.30）+ 照片墙第 7 格 | 第 600 天当天，或最近一张合照 |
-| `photo-08` | 照片墙第 8 格 | 一起做饭：端着菜、餐桌、厨房里的抓拍 |
-| `photo-09` | 照片墙第 9 格 | 某个平常的下午，日常随拍 |
-| `photo-10` | 照片墙第 10 格 | 一起散步：路上、街边、傍晚的抓拍 |
-| `photo-11` | 照片墙第 11 格 | 她笑得很好看的一张 |
-| `photo-12` | 照片墙第 12 格 | 最近的一张合照 |
-
-时间轴 6 个节点的占位文案就按上面 6 个时间点写：节点 1 在一起（2025.04.09）→ 节点 2 第一个 520 → 节点 3 第一次旅行 → 节点 4 一起跨年 → 节点 5 一周年（2026.04.09）→ 节点 6 第 600 天（2026.11.30）。换照片时按这个对应关系放，节点文案在 `index.html` 对应锚点里改。
-
-替换时只动 `images/` 下的图片文件，不要改 `index.html` 里的文件名。图片右上角自带的「替换：photo-xx」小字是占位水印，换成真照片后自然就没了。
-
-## 17. 验收清单
-
-上线前逐条勾掉：
-
-- [ ] 双击 `E:\600\index.html` 页面完整；F12 Console 无红色报错（`file://` 下也应干净）
-- [ ] 手机尺寸（375×812，DevTools 移动端模拟）无横向滚动、文字不被截断；桌面 1440px 也正常
-- [ ] 天数正确：今天（2026-11-29）显示 599；把日期调到 2026-11-30 或改 `START_DATE` 验证显示 600
-- [ ] 文案集中在 `index.html`；`main.js` 里搜中文，只有注释/配置，没有大段文案
-- [ ] 页面无 Lorem ipsum、TODO、无占位英文（图片右上角「替换：photo-xx」水印换图后消失）
-- [ ] 首屏 3 秒内出内容（本机 + 手机 4G 各测一次）
-- [ ] 体积达标（在 `E:\600` 用 PowerShell 跑）：
-
-```powershell
-"{0:N2} MB" -f ((Get-ChildItem -Recurse -File | Measure-Object Length -Sum).Sum/1MB)   # 全站，应 < 10 MB
-"{0:N2} MB" -f ((Get-ChildItem images -File | Measure-Object Length -Sum).Sum/1MB)    # 图片总量，应 < 6 MB
-Get-ChildItem images -File | Sort-Object Length -Descending | Select-Object -First 5 Name, @{n='KB';e={[math]::Round($_.Length/1KB,1)}}
-```
-
-- [ ] 服务器 `git pull` 后刷新能看到新内容；改 css/js 时 `?v=` 号已 +1
-- [ ] 手机 4G 访问域名正常；HTTPS 锁标正常（配好证书后）
-- [ ] 隐藏文件访问不了：浏览器打开 `https://your-domain.com/.git/config` 返回 403
-- [ ] DevTools Network 里没有任何第三方域名请求（字体、图片全本地）
-- [ ] 关掉 JS 刷新（可选）：文字与图片仍在，动画/灯箱/彩蛋失效属正常
-
-如果首屏主图加载明显慢，可以把**首屏那唯一一张** `<img>` 的 `loading="lazy"` 去掉（其余图片保持 lazy），这是可选项，不影响其他检查。
-
-## 18. 回滚办法
-
-### 18.1 本机回滚（推荐）
-
-```bat
-cd E:\600
-git log --oneline
-git reset --hard <提交号>
-git push --force-with-lease
-```
-
-然后服务器 `cd /var/www/600days && sudo git pull` 即可。
-
-只回滚单个文件：
-
-```bat
-git checkout <提交号> -- index.html
-```
-
-### 18.2 服务器上 pull 失败时
-
-服务器**只 pull、不手改**。如果之前手改过导致 pull 冲突：
+**备份服务器上的上传数据**（照片、视频、未来清单）：
 
 ```bash
 cd /var/www/600days
-sudo git status          # 先确认哪些文件被改
-sudo git checkout -- .   # 丢弃服务器上的手改（会覆盖手改内容，谨慎）
-sudo git pull
+sudo tar czf /root/600days-data-$(date +%Y%m%d).tgz media/uploads data/plans.json
 ```
 
-### 18.3 部署备份回滚（情形 A 留下的备份）
+换服务器时：先 clone 代码，再把备份包解压到对应位置，然后恢复 `media/`、`data/` 的 `www-data` 权限。
+
+**代码回滚**：
 
 ```bash
-ls -d /var/www/600days.bak.*
-# 确认备份目录里有 index.html 后：
-sudo rm -rf /var/www/600days
-sudo mv /var/www/600days.bak.<时间戳> /var/www/600days
+# 本机
+git log --oneline
+git reset --hard <提交号>
+git push --force-with-lease
+# 服务器
+cd /var/www/600days && sudo git pull
 ```
 
-## 19. 常见问题
+服务器上如果之前手改过导致 pull 冲突：`sudo git status` 看文件 → `sudo git checkout -- .` 丢弃手改 → `sudo git pull`（不会动上传数据，它们被 gitignore 了）。
 
-**Q1：图片不显示（F12 Network 里 404）**
-按顺序查：① 文件名大小写和扩展名是否完全一致（`photo-01.jpg`，不是 `Photo-01.JPG`/`.jpeg`）；② `index.html` 里是不是 `./images/...` 相对路径；③ 服务器上文件是否真的存在：`ls /var/www/600days/images | head -30`；④ 只显示 jpg 不显示 webp 时，是 webp 文件缺失或 `srcset` 路径写错，浏览器回退到了 jpg。
+## 15. 可改动清单
 
-**Q2：改完刷新还是旧的**
+| 内容 | 文件 | 定位方式 |
+| --- | --- | --- |
+| 网页标签标题 | `index.html` / `story.html` / `gallery.html` / `videos.html` / `future.html` / `letter.html` | 搜 `可改：网页标题` |
+| 首屏日期区间、大标题、副标题、「我们俩的一句话」 | `index.html` | 搜 `可改：首屏` |
+| 首屏主图 | `index.html`（换 `images/photo-01.webp` + `.jpg`） | 搜 `可改：首屏主图` |
+| 首屏下滑提示 | `index.html` | 搜 `可改：下滑提示` |
+| 首页入口 5 张卡片 | `index.html` | 搜 `可改：板块入口卡片` |
+| 天数说明文字 | `index.html` | 搜 `可改：天数说明` |
+| 小数字统计（天/小时/顿饭） | `index.html` | 搜 `小数字` / 直接改 HTML |
+| 时间轴 6 个节点 | `story.html` | 搜 `可改：时间轴节点1` ~ `6` |
+| 各页页头标题与说明 | 各 `*.html` | 搜 `可改：页面标题与说明` |
+| 情话段落、落款 | `letter.html` | 搜 `可改：情话段落`、`可改：落款` |
+| 结尾句「以后还有很多个 600 天」 | `index.html`、`letter.html` | 搜 `可改：结尾` |
+| 彩蛋文字 | `index.html` | 搜 `可改：彩蛋文字` |
+| 页脚名字与日期 | 各页 footer | 搜 `可改：页脚名字与日期` |
+| 起始日、每天几顿饭、数字滚动时长 | `main.js` 顶部配置块 | 搜 `START_DATE`、`MEALS_PER_DAY`、`COUNT_DURATION` |
+| 未来清单初始条目 | `data/plans.seed.json` | 改 JSON，或直接在网页上增删 |
+| 上传暗号 | `deploy/600days-api.service` | 搜 `EDIT_CODE` |
+| 上传大小上限 | `deploy/600days-api.service` + `nginx.conf.example` | 搜 `MAX_UPLOAD_MB`、`client_max_body_size` |
+| 域名 / 站点目录 / 证书路径 | `nginx.conf.example` | 搜 `your-domain.com`、`/var/www/600days` |
 
-`Ctrl+F5` 强刷；手机清缓存；改了 css/js 必须把 `?v=1` 改成 `?v=2`；换同名图片会命中 30 天缓存，见 4.3 节。
+> 行号会随改动漂移，用搜索定位；`main.js` 没有 HTML 注释锚点，配置块每行有 `// 可改：…` 注释。
 
-**Q3：403 Forbidden**
+## 16. 照片替换清单（photo-01 ~ photo-12）
 
-- 访问的是 `/.git/...` 之类隐藏路径 → 这是配置有意拦的，正常；
-- 权限问题：`sudo -u www-data test -r /var/www/600days/index.html`；
-- SELinux（RHEL 系）：`getenforce` 看状态，标准 `/var/www` 一般不受影响；不熟悉 SELinux 不要直接关闭。
+12 组占位图对应关系（都可以用网页上传代替）：
 
-**Q4：404 / 显示 Nginx 欢迎页**
+| 文件 | 用在哪 | 建议放什么 |
+| --- | --- | --- |
+| `photo-01` | 首屏主图 + 照片墙第 1 格 | 你们最喜欢的一张合照，当封面 |
+| `photo-02` | 故事节点 1 + 照片墙第 2 格 | 刚在一起那阵子：第一次见面 / 确定关系的日子 |
+| `photo-03` | 故事节点 2 + 照片墙第 3 格 | 第一个节日 / 520 / 一次特别的约会 |
+| `photo-04` | 故事节点 3 + 照片墙第 4 格 | 第一次一起出门或旅行 |
+| `photo-05` | 故事节点 4 + 照片墙第 5 格 | 一起跨年 / 一起过的节日 |
+| `photo-06` | 故事节点 5 + 照片墙第 6 格 | 一周年 / 纪念日 |
+| `photo-07` | 故事节点 6 + 照片墙第 7 格 | 第 600 天当天 / 最近的合照 |
+| `photo-08` | 照片墙第 8 格 | 一起做饭 / 餐桌 |
+| `photo-09` | 照片墙第 9 格 | 某个平常的下午 |
+| `photo-10` | 照片墙第 10 格 | 一起散步 / 路上 |
+| `photo-11` | 照片墙第 11 格 | 她笑得很好看的一张 / 抓拍 |
+| `photo-12` | 照片墙第 12 格 | 最近的一张合照 |
 
-`root` 配错、或默认站点抢占了 80（见 11.2）、或改完配置没 reload。用 `sudo nginx -T | grep -nE "server_name|root "` 看实际加载的配置。
+每张替换时 **webp + jpg 两个文件都换**，文件名、大小写、扩展名保持不变。
 
-**Q5：域名打不开**
+## 17. 验收清单
 
-`ping your-domain.com` 看解析；安全组放行 80/443；备案状态；在服务器上 `curl -I http://127.0.0.1` 先排除 Nginx 本身问题。
+- [ ] 双击 `index.html`：6 个页面能互相跳转，控制台无红色报错
+- [ ] 手机 375px：无横向滚动，图片不撑破容器
+- [ ] 今天打开显示 599，2026-11-30 显示 600（或改 `main.js` 起始日验证）
+- [ ] 照片墙：点开照片能放大，←/→ 切换，Esc 关闭
+- [ ] 首页连点大标题 5 次出现彩蛋
+- [ ] 故事页滚动时进度线增长、图片轻微视差
+- [ ] 未来清单：打勾、添加、删除都正常（部署后两台设备都试一次）
+- [ ] 服务器上上传一张照片、一段视频，换台设备刷新能看到
+- [ ] `git pull` 后页面更新，上传的照片还在
+- [ ] 全站体积：代码 + `images/` 在 10MB 内（当前约 0.6MB）
+- [ ] 域名 http 可访问、`/api/health` 返回 ok；配好 HTTPS 后锁标正常
+- [ ] 上传一个超过 200MB 的文件会被拒绝（413），而不是把服务器写满
 
-**Q6：HTTPS 后样式/图片丢失或提示 Mixed Content**
+## 18. 常见问题
 
-本站所有资源都是相对路径，正常不会混合内容。如果 Console 报 Mixed Content，说明有人手动加了 `http://` 外链，删掉或改成 `https://`。
+**Q1：上传时提示「暗号不对」**
+默认暗号 `600days`。如果改过 `deploy/600days-api.service` 里的 `EDIT_CODE`，改完要 `daemon-reload` + `restart`。浏览器会记住旧暗号，输错后重新弹框输入新的即可；实在不行清一下该站点的浏览器数据。
 
-**Q7：`nginx -t` 报错**
+**Q2：上传提示失败 / 413**
+- 单文件超过服务端 `MAX_UPLOAD_MB`（默认 200）；
+- 或 Nginx `client_max_body_size` 还是默认 1m —— 用仓库里的 `nginx.conf.example` 并确认 `client_max_body_size 200m;` 生效后 reload；
+- 视频再大就往 `MAX_UPLOAD_MB` 和 Nginx 两处一起调。
 
-常见：443 段刚取消注释但证书路径写错、漏分号、端口被占用。按报错行号改，改完再 reload。
+**Q3：上传成功但页面没显示**
+先刷新页面。还不行就 `curl -s http://127.0.0.1:3001/api/media` 看接口是否正常；检查 `media/uploads/` 权限（属主应是 `www-data`）、Nginx 的 `root` 是否指向 `/var/www/600days`。
 
-**Q8：git 报错**
+**Q4：视频点开是黑的 / 不能播放**
+换成 **mp4（H.264）**；iPhone/部分手机对 webm 支持不好。文件别太大，移动网络下本来就慢。
 
-- `Permission denied (publickey)`：用 `ssh -T git@github-600days` 测；确认 Deploy Key 加在**这个仓库**上；`sudo` 时用的是 `/root/.ssh`。
-- `Support for password authentication was removed`：GitHub 不再支持账号密码，HTTPS 要用 PAT 或配 SSH。
-- 服务器 `git pull` 提示冲突：服务器上不要手改文件，见 18.2。
+**Q5：改了样式/脚本线上没变化**
+`style.css`、`main.js` 在 6 个 HTML 里都带 `?v=2`，必须全部改成新数字（如 `?v=3`）再提交；或者先 `Ctrl+F5` 强刷确认本机。换**同名图片**也可能命中 30 天缓存，改文件名或加 `?v=` 参数才能立即生效。
 
-**Q9：天数差一天**
+**Q6：上传的照片 404**
+`media/uploads/` 不在 git 里，换服务器/重装时要单独恢复（第 14 节备份）；确认目录存在、`www-data` 可读、Nginx `root` 正确。
 
-`START_DATE` 格式必须是 `"YYYY-MM-DD"` 字符串；按访客设备本地日期算，跨时区设备差一天属预期。
+**Q7：Node 服务起不来**
+`sudo journalctl -u 600days-api -e` 看报错；常见是 node 路径不对（`command -v node` 看）、端口 3001 被占用、`media/`/`data/` 没有 `www-data` 写权限。
 
-**Q10：页面在手机上要横向滑动**
+**Q8：服务器 `git pull` 冲突**
+服务器上不要手改文件。`sudo git status` 看是哪个文件，`sudo git checkout -- .` 丢弃手改再 pull；上传数据被忽略，不受影响。
 
-用 DevTools 375px 复查；确认没有人给元素加固定宽度或超大图片。
+**Q9：`rsync --delete` 会不会删掉上传的照片？**
+用第 9.2 节给的命令（带三条 `--exclude`）不会。自己手敲 rsync 时务必带上排除项。
 
-**Q11：`nginx.conf.example` 会不会被当成敏感文件**
+**Q10：能不能关掉上传暗号？**
+可以但不推荐：`EDIT_CODE=`（空）后重启服务，任何拿到网址的人都能上传。私密小站建议保留暗号。
 
-它只是示例，里面是占位域名/路径，没有密钥；Nginx 也不会自动加载它（必须在 `/etc/nginx/conf.d/` 里才生效）。真正的证书私钥放在 `/etc/nginx/ssl/`，不要放进站点目录。
+## 19. 待填项清单
 
-## 20. 待填项清单
-
-- [ ] **域名**：所有 `your-domain.com` → 你的域名（`nginx.conf.example` 的 80 段 `server_name`、443 段 `server_name`、证书文件名；README 命令里的占位可保留）
-- [ ] **ECS 公网 IP**：域名 A 记录的记录值（第 12 节），命令里的 `<ECS公网IP>`
-- [ ] **服务器站点目录**：默认 `/var/www/600days`，改了要同步 Nginx 的 `root` 和 clone 路径
-- [ ] **GitHub 用户名**：所有 `<你的GitHub用户名>` 占位（第 8、9、10、14 节）
-- [ ] **仓库名**：建议 `600days`、Private；换了名字要同步改所有 URL
-- [ ] **首屏的一句话（我们俩的那句话）**：`index.html` 搜 `可改：首屏的一句话`，把占位换成你们的句子
-- [ ] **时间轴 6 个节点**：日期、标题、正文目前是通用占位，按你们真实经历改（节点顺序见第 16 节）
-- [ ] **12 张照片**：`photo-01` ~ `photo-12` 的 webp + jpg，内容建议见第 16 节
-- [ ] **大标题称呼 / 页脚名字与日期**：确认写「张思雅 & 胡宇航」还是昵称（页脚搜 `可改：页脚名字与日期`）
-- [ ] **证书**：域名确定后再申请（第 13 节）
-- [ ] **备案号（可选）**：需要展示的话加到结尾区块
+- [ ] **域名**：`nginx.conf.example` 里的 `your-domain.com`
+- [ ] **服务器站点目录**：默认 `/var/www/600days`，改了要同步 Nginx `root`、systemd `SITE_ROOT`、clone 路径
+- [ ] **GitHub 用户名**：所有 `<你的GitHub用户名>` 占位
+- [ ] **上传暗号**：`deploy/600days-api.service` 的 `EDIT_CODE`（默认 `600days`）
+- [ ] **首屏那句话**：`index.html` 搜 `可改：首屏的一句话`
+- [ ] **时间轴 6 个节点**：日期、标题、正文按真实经历改
+- [ ] **12 张照片 / 视频**：上传或替换 `images/`
+- [ ] **未来清单**：按你们想做的事改 `data/plans.seed.json` 或网页上增删
+- [ ] **ECS 公网 IP**：域名 A 记录、命令里的 `<ECS公网IP>`
+- [ ] **证书**：域名确定后再申请

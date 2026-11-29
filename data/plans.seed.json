@@ -1,0 +1,12 @@
+[
+  { "id": "seed-0", "text": "一起去看一次海", "done": false },
+  { "id": "seed-1", "text": "一起看一次日出", "done": false },
+  { "id": "seed-2", "text": "一起学会做一道菜", "done": false },
+  { "id": "seed-3", "text": "一起去一座没去过的城市", "done": false },
+  { "id": "seed-4", "text": "一起坐一次很久的火车", "done": false },
+  { "id": "seed-5", "text": "一起拍一组正式的照片", "done": false },
+  { "id": "seed-6", "text": "一起养一盆植物，看着它长大", "done": false },
+  { "id": "seed-7", "text": "一起在冬天吃一次火锅", "done": false },
+  { "id": "seed-8", "text": "一起做一本只属于我们的相册", "done": false },
+  { "id": "seed-9", "text": "一起过完下一个 600 天", "done": false }
+]
