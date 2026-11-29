@@ -1316,7 +1316,11 @@
         })
       });
       var data = await response.json().catch(function () { return null; });
-      if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "offline");
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "not_friends") showToast("先加好友，等对方同意之后再互动");
+        else showToast("没送到，对方可能不在岛上了", true);
+        return;
+      }
       if (data.event) handleRemoteEvent(data.event);
     } catch (error) {
       showToast("没送到，对方可能不在岛上了", true);

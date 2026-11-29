@@ -712,6 +712,7 @@ function handleIslandInteract(req, res) {
     const from = islandPresence.get(session);
     const target = islandPresence.get(toSession);
     if (!from || !target) return sendJson(res, 404, { ok: false, error: "offline" });
+    if (!islandPair(from.id, target.id).friends) return sendJson(res, 403, { ok: false, error: "not_friends" });
 
     const now = Date.now();
     const last = islandRate.get(session) || 0;
