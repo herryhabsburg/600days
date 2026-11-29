@@ -413,6 +413,14 @@
     return state.api;
   }
 
+  // 上传不可用时给更准确的原因：本地文件 vs 线上服务没起来
+  function uploadHelpText() {
+    if (window.location.protocol === "file:") {
+      return "现在打开的是本地文件，不能上传。双击「启动本地预览.bat」打开，或部署到服务器后再用";
+    }
+    return "上传服务没连上（/api/health 失败）。在服务器上运行 sudo bash deploy/install-api.sh，并确认 600days-api 服务在跑";
+  }
+
   async function apiGet(path) {
     var response = await fetch(apiUrl(path), { cache: "no-store" });
     if (!response.ok) throw new Error("HTTP " + response.status);
@@ -454,7 +462,7 @@
     if (!files || !files.length) return;
     if (!state.api) await probeApi();
     if (!state.api) {
-      toast("现在打开的是本地文件，不能上传。双击「启动本地预览.bat」打开，或部署到服务器后再用", "error");
+      toast(uploadHelpText(), "error");
       return;
     }
     if (!(await ensureCode())) return;
@@ -1121,7 +1129,7 @@
     if (changeBtn) {
       changeBtn.addEventListener("click", function () {
         if (!state.api) probeApi().then(function (ok) {
-          if (!ok) toast("现在打开的是本地文件，不能上传。双击「启动本地预览.bat」打开，或部署到服务器后再用", "error");
+          if (!ok) toast(uploadHelpText(), "error");
           else pickAndUpload();
         });
         else pickAndUpload();
@@ -1444,7 +1452,7 @@
         partner: record.partner ? { mood: record.partner.mood || "", time: record.partner.time || "" } : null
       };
       renderCalendar();
-      toast("记下了（本地预览，只存在这台电脑）");
+      toast(window.location.protocol === "file:" ? "记下了（本地预览，只存在这台电脑）" : "没连上服务器，先记在这台设备");
     }
 
     if (gridEl) {

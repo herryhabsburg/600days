@@ -90,8 +90,8 @@ node server/server.js --static
 ├── future.html             # 未来清单：打勾 / 添加 / 删除，服务器同步
 ├── letter.html             # 想对你说：打字机情话 + 结尾
 ├── daily.html              # 我们的日常：日历 + 每天两人的心情
-├── style.css               # 全站样式（引用时带 ?v=5 版本号）
-├── main.js                 # 全站脚本 + 顶部配置块（引用时带 ?v=5）
+├── style.css               # 全站样式（引用时带 ?v=6 版本号）
+├── main.js                 # 全站脚本 + 顶部配置块（引用时带 ?v=6）
 ├── images/                 # 12 组占位图：photo-01 ~ photo-12，各 webp + jpg
 ├── media/                  # 上传的照片/视频（运行时生成，不进 git）
 │   ├── uploads/
@@ -118,7 +118,7 @@ node server/server.js --static
 
 - 页面全部用相对路径（`./style.css`、`./images/photo-01.jpg`），站点放在服务器任何目录都能跑。
 - 页面里没有任何外链（字体、图标、统计脚本都没有），断网也能完整显示。
-- 改过 CSS/JS 后把 7 个 HTML 里的 `?v=5` 一起改成 `?v=6`，否则老访客可能拿到旧缓存（见第 13 节）。
+- 改过 CSS/JS 后把 7 个 HTML 里的 `?v=6` 一起改成 `?v=7`，否则老访客可能拿到旧缓存（见第 13 节）。
 
 ## 3. 怎么改文字
 
@@ -495,7 +495,7 @@ cd /var/www/600days && sudo git pull
 
 刷新页面即可看到。**不需要构建、不需要 reload Nginx、不需要重启服务**（改了 Nginx 配置或证书才需要 `nginx -t` + reload）。上传的照片、视频和未来清单不受影响。
 
-- 改了 `style.css` 或 `main.js`：把 7 个 HTML 里的 `?v=5` 全局替换成 `?v=6` 再提交（下次再 +1）。
+- 改了 `style.css` 或 `main.js`：把 7 个 HTML 里的 `?v=6` 全局替换成 `?v=7` 再提交（下次再 +1）。
 - 只改文字、换 `images/` 里的图：不用动版本号（HTML 不缓存；同名图片可能命中 30 天缓存，见常见问题）。
 - 服务器上不要手改文件，所有改动都从本机 push。
 
@@ -634,6 +634,16 @@ cd /var/www/600days && sudo git pull
 **Q13：故事删不掉 / 加不上**
 
 加、删故事要输暗号（和上传同一个）；纯本地双击预览时不需要。服务器上如果失败，检查 `/api/stories` 接口和 `data/` 目录的写权限。
+
+**Q14：用 http 打开会不会不能上传？**
+
+不会。上传接口和页面同域（`/api/`），HTTP / HTTPS 都能上传，和证书没关系。如果页面提示「上传服务没连上」，先在服务器上确认：
+
+```bash
+curl -s http://127.0.0.1:3001/api/health
+```
+
+返回 `{"ok":true,...}` 才正常；返回 502 / 连不上，就是 `600days-api` 没跑，运行 `sudo bash deploy/install-api.sh`。
 
 ## 19. 待填项清单
 
