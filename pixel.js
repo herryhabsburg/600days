@@ -1,0 +1,1642 @@
+/* ==========================================================================
+   像素纪念岛 · 引擎
+   Canvas 2D 像素世界：岛、两个牵手的小人、相机、日夜、地点门牌
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  var C = window.ISLAND_CONTENT || {};
+
+  /* ------------------------------ 基础常量 -------------------------------- */
+
+  var TILE = 16;
+  var COLS = 56;
+  var ROWS = 44;
+  var WORLD_W = COLS * TILE;
+  var WORLD_H = ROWS * TILE;
+
+  var T = {
+    DEEP: 0,
+    SEA: 1,
+    SHALLOW: 2,
+    SAND: 3,
+    GRASS: 4,
+    GRASS2: 5,
+    PATH: 6,
+    POND: 7,
+    DOCK: 8
+  };
+
+  var PAL = {
+    deep: "#4F8FA2",
+    deep2: "#478596",
+    sea: "#7FB9C6",
+    sea2: "#8FC6D0",
+    shallow: "#A9D8DE",
+    foam: "#DCF2EE",
+    sand: "#F0DDB9",
+    sand2: "#E6CFA6",
+    sand3: "#F6E7CA",
+    grass: "#BFD8A8",
+    grass2: "#AFCB97",
+    grass3: "#D1E5BD",
+    grassDark: "#9DBA85",
+    path: "#E9D3AC",
+    path2: "#D9BF94",
+    pond: "#8FD0D4",
+    pond2: "#6FB8C0",
+    wood: "#B98A63",
+    wood2: "#9A6F4E",
+    wood3: "#C99B72",
+    ink: "#4B3A3A",
+    ink2: "#3A2C2C",
+    paper: "#FFF9F0",
+    cream: "#FBF6F0",
+    pink: "#E8C6C9",
+    rose: "#C98D94",
+    rose2: "#A96F75",
+    blue: "#7A94AC",
+    blue2: "#5F7B95",
+    gold: "#FFD98A",
+    green: "#6E8F5E",
+    green2: "#4F6B45",
+    brown: "#8A6248",
+    brown2: "#6F4E38",
+    white: "#FFFFFF",
+    glass: "#BFE3E8"
+  };
+
+  /* ------------------------------ 画布 / 视图 ------------------------------ */
+
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d", { alpha: false });
+  ctx.imageSmoothingEnabled = false;
+
+  var view = { w: 480, h: 270, pixel: 3 };
+  var cam = { x: 0, y: 0 };
+
+  /* ------------------------------ 世界数据 -------------------------------- */
+
+  var terrain = new Uint8Array(COLS * ROWS);
+  var blocked = new Uint8Array(COLS * ROWS);
+  var buildings = [];
+  var decos = [];
+  var lights = [];
+  var pets = [];
+  var particles = [];
+  var worldCanvas = document.createElement("canvas");
+  var worldCtx = worldCanvas.getContext("2d");
+
+  var player = {
+    x: 28 * TILE + 8,
+    y: 36 * TILE + 8,
+    facing: 1,
+    walking: false,
+    step: 0,
+    path: [],
+    pending: null
+  };
+
+  var keys = { left: false, right: false, up: false, down: false };
+  var state = {
+    time: 0,
+    night: false,
+    panelOpen: false,
+    day: 1,
+    near: null
+  };
+
+  var MINX = 9, MAXX = 48, MINY = 6, MAXY = 40;
+
+  /* ------------------------------ 小工具 ---------------------------------- */
+
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0;
+      seed = (seed + 0x6D2B79F5) | 0;
+      var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var rand = mulberry32(20260409);
+
+  function hash(x, y, seed) {
+    var n = Math.sin(x * 127.1 + y * 311.7 + (seed || 0) * 74.7) * 43758.5453;
+    return n - Math.floor(n);
+  }
+
+  function smooth(x, y, seed) {
+    var xi = Math.floor(x), yi = Math.floor(y);
+    var xf = x - xi, yf = y - yi;
+    var u = xf * xf * (3 - 2 * xf);
+    var v = yf * yf * (3 - 2 * yf);
+    var a = hash(xi, yi, seed);
+    var b = hash(xi + 1, yi, seed);
+    var c = hash(xi, yi + 1, seed);
+    var d = hash(xi + 1, yi + 1, seed);
+    return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+  }
+
+  function ri(seed, a, b) {
+    return a + Math.floor(hash(seed, seed * 1.7, 3) * (b - a + 1));
+  }
+
+  function clamp(v, a, b) {
+    return v < a ? a : v > b ? b : v;
+  }
+
+  function px(n) { return Math.round(n); }
+
+  function rect(c, x, y, w, h, color) {
+    c.fillStyle = color;
+    c.fillRect(px(x), px(y), Math.round(w), Math.round(h));
+  }
+
+  function tileAt(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return T.DEEP;
+    return terrain[y * COLS + x];
+  }
+
+  function setTile(x, y, type) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+    terrain[y * COLS + x] = type;
+  }
+
+  function tileCenter(x, y) {
+    return { x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 };
+  }
+
+  function isWater(type) {
+    return type === T.DEEP || type === T.SEA || type === T.SHALLOW;
+  }
+
+  function walkableTile(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
+    var type = terrain[y * COLS + x];
+    if (isWater(type) || type === T.POND) return false;
+    if (blocked[y * COLS + x]) return false;
+    return true;
+  }
+
+  /* ------------------------------ 地图生成 -------------------------------- */
+
+  function islandDist(tx, ty) {
+    var nx = tx - COLS / 2 + 0.5;
+    var ny = ty - ROWS / 2 + 0.5;
+    var d = Math.sqrt((nx / 21.5) * (nx / 21.5) + (ny / 16.5) * (ny / 16.5));
+    var n = smooth(tx * 0.17, ty * 0.17, 11) * 0.26 - 0.13;
+    return d + n;
+  }
+
+  function linePath(x0, y0, x1, y1) {
+    var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    var sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    var err = dx - dy;
+    var tiles = [];
+    for (;;) {
+      tiles.push([x0, y0]);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+    }
+    return tiles;
+  }
+
+  function paintPath(points) {
+    for (var i = 0; i < points.length - 1; i++) {
+      var line = linePath(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1]);
+      line.forEach(function (p) {
+        for (var ox = 0; ox <= 1; ox++) {
+          var type = tileAt(p[0] + ox, p[1]);
+          if (!isWater(type) && type !== T.POND) setTile(p[0] + ox, p[1], T.PATH);
+        }
+      });
+    }
+  }
+
+  function generateWorld() {
+    terrain.fill(T.DEEP);
+
+    for (var y = 0; y < ROWS; y++) {
+      for (var x = 0; x < COLS; x++) {
+        var d = islandDist(x, y);
+        if (d < 0.74) setTile(x, y, T.GRASS);
+        else if (d < 0.88) setTile(x, y, T.GRASS2);
+        else if (d < 0.985) setTile(x, y, T.SAND);
+        else if (d < 1.09) setTile(x, y, T.SHALLOW);
+        else if (d < 1.24) setTile(x, y, T.SEA);
+      }
+    }
+
+    // 池塘
+    for (var py = 0; py < ROWS; py++) {
+      for (var pxx = 0; pxx < COLS; pxx++) {
+        var dx = pxx - 36.5, dy = py - 28.5;
+        if (dx * dx / 13 + dy * dy / 8 < 1) setTile(pxx, py, T.POND);
+      }
+    }
+
+    // 码头（从沙滩伸进海里）
+    for (var dy2 = 33; dy2 <= 41; dy2++) {
+      for (var dx2 = 27; dx2 <= 29; dx2++) setTile(dx2, dy2, T.DOCK);
+      if (dy2 <= 35) {
+        setTile(26, dy2, T.DOCK);
+        setTile(30, dy2, T.DOCK);
+      }
+    }
+
+    // 小路
+    paintPath([[28, 36], [28, 24], [27, 24]]);
+    paintPath([[27, 24], [22, 24], [18, 24], [15, 24]]);
+    paintPath([[24, 24], [24, 19], [24, 17], [20, 17], [18, 17], [18, 16]]);
+    paintPath([[28, 24], [32, 24], [33, 24], [33, 19], [33, 17], [37, 17], [40, 17], [40, 15], [40, 14]]);
+    paintPath([[33, 24], [36, 24], [39, 24]]);
+    paintPath([[28, 35], [31, 35]]);
+
+    // 地点
+    buildings = [
+      makeBuilding("sign", "岛上木牌", { x: 25, y: 34, w: 3, h: 2, door: [26, 36], draw: drawSign }),
+      makeBuilding("house", "双人小屋", { x: 26, y: 19, w: 4, h: 4, door: [27, 23], draw: drawHouse }),
+      makeBuilding("studio", "回忆照相馆", { x: 13, y: 20, w: 4, h: 3, door: [14, 23], draw: drawStudio }),
+      makeBuilding("cinema", "海边电影院", { x: 17, y: 13, w: 5, h: 3, door: [18, 16], draw: drawCinema }),
+      makeBuilding("lighthouse", "悄悄话灯塔", { x: 39, y: 9, w: 3, h: 5, door: [40, 14], draw: drawLighthouse }),
+      makeBuilding("garden", "心愿花园", { x: 37, y: 20, w: 4, h: 3, door: [39, 23], draw: drawGarden }),
+      makeBuilding("dock", "时光码头", { x: 30, y: 31, w: 3, h: 3, door: [31, 34], draw: drawBooth })
+    ];
+
+    // 建筑 footprint 不可走
+    buildings.forEach(function (b) {
+      for (var yy = b.y; yy < b.y + b.h; yy++) {
+        for (var xx = b.x; xx < b.x + b.w; xx++) {
+          if (xx >= 0 && yy >= 0 && xx < COLS && yy < ROWS) blocked[yy * COLS + xx] = 1;
+        }
+      }
+    });
+
+    // 清掉门外的阻挡（正常门前是路）
+    buildings.forEach(function (b) {
+      blocked[b.door[1] * COLS + b.door[0]] = 0;
+    });
+
+    generateDecor();
+    buildPets();
+  }
+
+  function makeBuilding(id, name, opt) {
+    return {
+      id: id,
+      name: name,
+      x: opt.x,
+      y: opt.y,
+      w: opt.w,
+      h: opt.h,
+      door: opt.door,
+      draw: opt.draw,
+      doorPx: { x: opt.door[0] * TILE + TILE / 2, y: opt.door[1] * TILE + TILE / 2 }
+    };
+  }
+
+  function generateDecor() {
+    decos = [];
+    var buildingTiles = {};
+    buildings.forEach(function (b) {
+      for (var yy = b.y - 1; yy <= b.y + b.h; yy++) {
+        for (var xx = b.x - 1; xx <= b.x + b.w; xx++) {
+          buildingTiles[xx + "," + yy] = true;
+          buildingTiles[b.door[0] + "," + b.door[1]] = true;
+        }
+      }
+    });
+
+    function hasBuildingNear(x, y) {
+      return buildingTiles[x + "," + y];
+    }
+
+    for (var y = 3; y < ROWS - 3; y++) {
+      for (var x = 3; x < COLS - 3; x++) {
+        var type = tileAt(x, y);
+        if (type !== T.GRASS && type !== T.GRASS2) continue;
+        if (hasBuildingNear(x, y)) continue;
+        var h = hash(x, y, 21);
+        if (h > 0.965) {
+          decos.push({ type: "tree", x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y });
+          blocked[y * COLS + x] = 1;
+        } else if (h > 0.945) {
+          decos.push({ type: "bush", x: x * TILE + 8, y: y * TILE + 13 });
+        } else if (h > 0.9) {
+          decos.push({ type: "flower", x: x * TILE + 4 + Math.floor(hash(x, y, 5) * 8), y: y * TILE + 6 + Math.floor(hash(x, y, 6) * 8), color: h > 0.925 ? PAL.rose : PAL.gold });
+        } else if (h > 0.888) {
+          decos.push({ type: "rock", x: x * TILE + 8, y: y * TILE + 12, tx: x, ty: y });
+          blocked[y * COLS + x] = 1;
+        }
+      }
+    }
+
+    // 路灯
+    [[26, 27], [30, 21], [21, 22], [35, 19], [31, 32]].forEach(function (p) {
+      decos.push({ type: "lamp", x: p[0] * TILE + 8, y: p[1] * TILE + 14, tx: p[0], ty: p[1] });
+      lights.push({ x: p[0] * TILE + 8, y: p[1] * TILE - 4, r: 13 });
+    });
+
+    decos.sort(function (a, b) { return a.y - b.y; });
+  }
+
+  function buildPets() {
+    pets = [
+      { type: "cat", x: 25 * TILE + 8, y: 23 * TILE + 8, tx: 25, ty: 23, moving: false, facing: 1, step: 0, timer: 1.5, frame: 0, speed: 22, name: "小猫" },
+      { type: "dog", x: 34 * TILE + 8, y: 30 * TILE + 8, tx: 34, ty: 30, moving: false, facing: 1, step: 0, timer: 2.5, frame: 0, speed: 18, name: "小狗" }
+    ];
+  }
+
+  /* ------------------------------ 像素精灵 -------------------------------- */
+
+  var BOY_ROWS_A = [
+    "....HHHH....",
+    "...HHHHHH...",
+    "...HSSSSH...",
+    "...HSESEH...",
+    "...HSSSSH...",
+    "....SSSS....",
+    "...CCCCCC...",
+    "..CCCCCCCC..",
+    "..CCCCCCCC..",
+    "...CCCCCC...",
+    "...DDDDDD...",
+    "...DD..DD...",
+    "...DD..DD...",
+    "...PP..PP...",
+    "...BB..BB...",
+    "............"
+  ];
+
+  var BOY_ROWS_B = [
+    "....HHHH....",
+    "...HHHHHH...",
+    "...HSSSSH...",
+    "...HSESEH...",
+    "...HSSSSH...",
+    "....SSSS....",
+    "...CCCCCC...",
+    "..CCCCCCCC..",
+    "..CCCCCCCC..",
+    "...CCCCCC...",
+    "...DDDDDD...",
+    "...DD..DD...",
+    "..DD....DD..",
+    "..PP....PP..",
+    "..BB....BB..",
+    "............"
+  ];
+
+  var GIRL_ROWS_A = [
+    "...HHHHHH...",
+    "..HHHHHHHH..",
+    "..HHSSSSHH..",
+    "..HHSESEHH..",
+    "..HHSSSSHH..",
+    "...HSSSSH...",
+    "....SSSS....",
+    "..CCCCCCCC..",
+    ".CCCCCCCCCC.",
+    "..CCCCCCCC..",
+    "..DDDDDDDD..",
+    "...DD..DD...",
+    "...DD..DD...",
+    "...PP..PP...",
+    "...BB..BB...",
+    "............"
+  ];
+
+  var GIRL_ROWS_B = [
+    "...HHHHHH...",
+    "..HHHHHHHH..",
+    "..HHSSSSHH..",
+    "..HHSESEHH..",
+    "..HHSSSSHH..",
+    "...HSSSSH...",
+    "....SSSS....",
+    "..CCCCCCCC..",
+    ".CCCCCCCCCC.",
+    "..CCCCCCCC..",
+    "..DDDDDDDD..",
+    "...DD..DD...",
+    "..DD....DD..",
+    "..PP....PP..",
+    "..BB....BB..",
+    "............"
+  ];
+
+  var CAT_A = [
+    ".H......H.",
+    "HHH....HHH",
+    "HSSHHHHSSH",
+    "HSESSSSESH",
+    "HSSSSSSSSH",
+    ".HSSSSSSH.",
+    "..HHHHHH..",
+    "...........".slice(0, 10)
+  ];
+
+  var CAT_B = [
+    ".H......H.",
+    "HHH....HHH",
+    "HSSHHHHSSH",
+    "HSESSSSESH",
+    "HSSSSSSSSH",
+    ".HSSSSSSH.",
+    "..HHHHHH..",
+    "...H..H..."
+  ];
+
+  var DOG_A = [
+    ".HH......HH.",
+    "HHHH....HHHH",
+    "HSSHHHHHHSSH",
+    "HSESSSSSSESH",
+    "HSSSSSSSSSSH",
+    ".HSSSSSSSSH.",
+    "..HHHHHHHH..",
+    "...HH..HH...",
+    "..........."
+  ];
+
+  var DOG_B = [
+    ".HH......HH.",
+    "HHHH....HHHH",
+    "HSSHHHHHHSSH",
+    "HSESSSSSSESH",
+    "HSSSSSSSSSSH",
+    ".HSSSSSSSSH.",
+    "..HHHHHHHH..",
+    "..HH....HH..",
+    "..........."
+  ];
+
+  var sprites = {};
+
+  function makeSprite(rows, palette) {
+    var w = 0;
+    rows.forEach(function (r) { w = Math.max(w, r.length); });
+    var c = document.createElement("canvas");
+    c.width = w;
+    c.height = rows.length;
+    var g = c.getContext("2d");
+    for (var y = 0; y < rows.length; y++) {
+      for (var x = 0; x < rows[y].length; x++) {
+        var ch = rows[y][x];
+        if (ch === "." || ch === " ") continue;
+        g.fillStyle = palette[ch] || "#000";
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return c;
+  }
+
+  function buildSprites() {
+    var boyPal = { H: PAL.ink, S: "#F2C9A8", E: PAL.ink2, C: PAL.blue, D: PAL.blue2, P: "#6B6B7A", B: PAL.ink };
+    var girlPal = { H: "#6B4B3E", S: "#F6D3B3", E: PAL.ink2, C: PAL.pink, D: PAL.rose, P: "#6B6B7A", B: PAL.rose2 };
+    var catPal = { H: "#E3B27C", S: "#F6DDBB", E: PAL.ink2 };
+    var dogPal = { H: PAL.brown, S: "#E8CBA8", E: PAL.ink2 };
+
+    sprites.boy = [makeSprite(BOY_ROWS_A, boyPal), makeSprite(BOY_ROWS_B, boyPal)];
+    sprites.girl = [makeSprite(GIRL_ROWS_A, girlPal), makeSprite(GIRL_ROWS_B, girlPal)];
+    sprites.cat = [makeSprite(CAT_A, catPal), makeSprite(CAT_B, catPal)];
+    sprites.dog = [makeSprite(DOG_A, dogPal), makeSprite(DOG_B, dogPal)];
+  }
+
+  function drawSprite(sprite, x, y, facing) {
+    x = Math.round(x);
+    y = Math.round(y);
+    if (facing < 0) {
+      ctx.save();
+      ctx.translate(x + sprite.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(sprite, 0, y);
+      ctx.restore();
+    } else {
+      ctx.drawImage(sprite, x, y);
+    }
+  }
+
+  /* ------------------------------ 建筑绘制 -------------------------------- */
+
+  var DIGITS = {
+    "0": ["111", "101", "101", "101", "111"],
+    "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"],
+    "3": ["111", "001", "111", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"],
+    "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"],
+    "9": ["111", "101", "111", "001", "111"]
+  };
+
+  function drawPixelText(c, text, x, y, scale, color) {
+    c.fillStyle = color;
+    var cx = x;
+    for (var i = 0; i < text.length; i++) {
+      var glyph = DIGITS[text.charAt(i)];
+      if (!glyph) { cx += scale * 4; continue; }
+      for (var gy = 0; gy < glyph.length; gy++) {
+        for (var gx = 0; gx < glyph[gy].length; gx++) {
+          if (glyph[gy][gx] === "1") c.fillRect(cx + gx * scale, y + gy * scale, scale, scale);
+        }
+      }
+      cx += scale * 4;
+    }
+  }
+
+  function drawHouse(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 14, w - 4, 12, "rgba(75,58,58,.18)");
+    rect(c, x + 4, y + 22, w - 8, h - 8, PAL.cream);
+    rect(c, x + 4, y + 22, w - 8, 4, PAL.pink);
+
+    // 屋顶
+    for (var i = 0; i < 7; i++) {
+      rect(c, x + 2 + i * 2, y + 20 - i * 3, w - 4 - i * 4, 4, i % 2 === 0 ? PAL.rose : PAL.rose2);
+    }
+    rect(c, x + w - 20, y + 2, 8, 14, PAL.brown);
+    rect(c, x + w - 18, y + 0, 4, 3, PAL.brown2);
+
+    // 门窗
+    rect(c, x + 20, y + 34, 14, 30, PAL.brown2);
+    rect(c, x + 22, y + 36, 10, 28, PAL.brown);
+    rect(c, x + 33, y + 38, 2, 2, PAL.gold);
+    rect(c, x + 10, y + 34, 10, 10, PAL.glass);
+    rect(c, x + 9, y + 33, 12, 2, PAL.ink);
+    rect(c, x + 45, y + 34, 10, 10, PAL.glass);
+    rect(c, x + 44, y + 33, 12, 2, PAL.ink);
+    rect(c, x + 10, y + 45, 10, 3, PAL.pink);
+    rect(c, x + 45, y + 45, 10, 3, PAL.pink);
+    c.fillStyle = PAL.rose;
+    for (var f = 0; f < 4; f++) c.fillRect(x + 11 + f * 2, y + 44, 2, 1);
+
+    lights.push({ x: x + 15, y: y + 39, r: 13 });
+    lights.push({ x: x + 50, y: y + 39, r: 13 });
+    lights.push({ x: x + 27, y: y + 30, r: 10 });
+  }
+
+  function drawStudio(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 12, w - 4, 10, "rgba(75,58,58,.18)");
+    rect(c, x + 4, y + 16, w - 8, h - 12, PAL.paper);
+    rect(c, x + 4, y + 16, w - 8, 3, PAL.pink);
+
+    // 屋顶 + 相机招牌
+    rect(c, x + 2, y + 8, w - 4, 8, PAL.rose);
+    rect(c, x + 2, y + 8, w - 4, 2, PAL.rose2);
+    rect(c, x + w / 2 - 14, y - 6, 28, 14, PAL.ink);
+    rect(c, x + w / 2 - 10, y - 2, 6, 6, PAL.glass);
+    rect(c, x + w / 2 - 1, y - 4, 8, 9, PAL.ink2);
+    c.fillStyle = PAL.gold;
+    c.fillRect(x + w / 2 + 9, y - 4, 3, 3);
+
+    // 门 + 橱窗
+    rect(c, x + 16, y + 30, 14, 26, PAL.brown2);
+    rect(c, x + 18, y + 32, 10, 24, PAL.brown);
+    rect(c, x + 33, y + 30, 18, 18, PAL.glass);
+    rect(c, x + 32, y + 29, 20, 2, PAL.ink);
+    rect(c, x + 35, y + 33, 6, 5, PAL.pink);
+    rect(c, x + 43, y + 33, 6, 5, PAL.pink);
+    rect(c, x + 4, y + 28, 8, 20, PAL.cream);
+    rect(c, x + 5, y + 30, 6, 6, PAL.glass);
+    rect(c, x + 5, y + 38, 6, 6, PAL.glass);
+
+    lights.push({ x: x + w / 2, y: y + 4, r: 12 });
+    lights.push({ x: x + 40, y: y + 39, r: 12 });
+  }
+
+  function drawCinema(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 10, w - 4, 8, "rgba(75,58,58,.2)");
+    rect(c, x + 4, y + 18, w - 8, h - 14, "#8C5C5C");
+    rect(c, x + 4, y + 18, w - 8, 3, PAL.rose2);
+
+    // 门脸
+    rect(c, x + 6, y + 6, w - 12, 14, PAL.ink);
+    for (var i = 0; i < 7; i++) {
+      rect(c, x + 10 + i * 10, y + 9, 4, 4, i % 2 === 0 ? PAL.gold : PAL.rose);
+    }
+    rect(c, x + w / 2 - 16, y + 22, 32, 28, PAL.ink2);
+    rect(c, x + w / 2 - 13, y + 25, 26, 25, "#C95F63");
+    rect(c, x + w / 2 - 13, y + 25, 26, 2, PAL.gold);
+    rect(c, x + w / 2 - 10, y + 30, 20, 18, "#A94B50");
+    // 胶片盘
+    rect(c, x + 12, y + 26, 14, 14, PAL.ink);
+    rect(c, x + 15, y + 29, 8, 8, PAL.paper);
+    rect(c, x + 18, y + 32, 2, 2, PAL.ink);
+    rect(c, x + w - 28, y + 26, 14, 14, PAL.ink);
+    rect(c, x + w - 25, y + 29, 8, 8, PAL.paper);
+    rect(c, x + w - 22, y + 32, 2, 2, PAL.ink);
+
+    lights.push({ x: x + w / 2, y: y + 14, r: 16 });
+    lights.push({ x: x + w / 2, y: y + 40, r: 14 });
+  }
+
+  function drawLighthouse(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+    var cx = x + w / 2;
+
+    rect(c, x + 2, y + h - 14, w - 4, 12, "rgba(75,58,58,.18)");
+    // 塔身
+    for (var i = 0; i < 5; i++) {
+      rect(c, cx - 10 + i, y + 20 + i * 11, 20 - i * 2, 12, i % 2 === 0 ? PAL.cream : PAL.rose);
+    }
+    // 基座石
+    rect(c, cx - 12, y + h - 16, 24, 12, "#B9A78F");
+    rect(c, cx - 12, y + h - 16, 24, 3, "#CDBBA1");
+    // 灯室
+    rect(c, cx - 12, y + 10, 24, 12, PAL.ink);
+    rect(c, cx - 9, y + 12, 18, 8, PAL.glass);
+    rect(c, cx - 10, y + 6, 20, 4, PAL.rose2);
+    rect(c, cx - 2, y - 4, 4, 10, PAL.ink);
+    rect(c, cx - 6, y + 4, 12, 3, PAL.rose2);
+    // 门
+    rect(c, cx - 5, y + h - 18, 10, 16, PAL.brown2);
+    rect(c, cx - 4, y + h - 16, 8, 14, PAL.brown);
+    // 光束位置
+    lights.push({ x: cx, y: y + 16, r: 22, beam: true });
+  }
+
+  function drawBooth(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 10, w - 4, 8, "rgba(75,58,58,.18)");
+    rect(c, x + 4, y + 14, w - 8, h - 12, PAL.wood3);
+    rect(c, x + 4, y + 14, w - 8, 3, PAL.wood2);
+    rect(c, x + 2, y + 8, w - 4, 7, PAL.rose);
+    rect(c, x + 2, y + 8, w - 4, 2, PAL.rose2);
+    rect(c, x + 12, y + 22, 16, 10, PAL.ink);
+    rect(c, x + 14, y + 24, 12, 6, PAL.gold);
+    rect(c, x + 18, y + 26, 4, 2, PAL.ink2);
+    rect(c, x + 34, y + 20, 6, 14, PAL.brown2);
+    // 小旗
+    rect(c, x + w - 10, y - 10, 2, 18, PAL.ink);
+    rect(c, x + w - 8, y - 10, 10, 7, PAL.pink);
+
+    lights.push({ x: x + 20, y: y + 26, r: 11 });
+  }
+
+  function drawGarden(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    // 左边：藤蔓拱门
+    rect(c, x + 5, y + 22, 4, h - 24, PAL.rose2);
+    rect(c, x + 23, y + 22, 4, h - 24, PAL.rose2);
+    rect(c, x + 4, y + 15, 24, 7, PAL.green2);
+    rect(c, x + 7, y + 11, 18, 6, PAL.green);
+    for (var i = 0; i < 4; i++) rect(c, x + 7 + i * 5, y + 13 + (i % 2) * 2, 2, 2, PAL.pink);
+
+    // 右边：挂星的大树
+    var tx = x + 47;
+    rect(c, tx - 3, y + 30, 6, 18, PAL.brown2);
+    rect(c, tx - 2, y + 30, 4, 18, PAL.brown);
+    rect(c, tx - 17, y + 20, 34, 15, PAL.green2);
+    rect(c, tx - 13, y + 13, 26, 12, PAL.green);
+    rect(c, tx - 8, y + 7, 16, 10, "#86A970");
+    var stars = [[tx - 10, y + 17], [tx + 1, y + 12], [tx + 9, y + 20], [tx - 3, y + 25]];
+    stars.forEach(function (p) {
+      rect(c, p[0], p[1], 3, 3, PAL.gold);
+      rect(c, p[0] + 1, p[1] - 2, 1, 2, PAL.gold);
+      rect(c, p[0] + 1, p[1] + 3, 1, 2, PAL.gold);
+      rect(c, p[0] - 2, p[1] + 1, 2, 1, PAL.gold);
+      rect(c, p[0] + 3, p[1] + 1, 2, 1, PAL.gold);
+      lights.push({ x: p[0] + 1, y: p[1] + 1, r: 8 });
+    });
+
+    // 长椅
+    rect(c, x + 7, y + h - 14, 18, 3, PAL.wood);
+    rect(c, x + 7, y + h - 11, 3, 7, PAL.wood2);
+    rect(c, x + 22, y + h - 11, 3, 7, PAL.wood2);
+    rect(c, x + 7, y + h - 19, 18, 3, PAL.wood3);
+    rect(c, x + 8, y + h - 21, 2, 3, PAL.wood2);
+    rect(c, x + 22, y + h - 21, 2, 3, PAL.wood2);
+  }
+
+  function drawSign(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 8, w - 4, 6, "rgba(75,58,58,.16)");
+    rect(c, x + 4, y + 6, 6, h - 6, PAL.wood2);
+    rect(c, x + w - 10, y + 6, 6, h - 6, PAL.wood2);
+    rect(c, x + 2, y + 2, w - 4, 16, PAL.wood);
+    rect(c, x + 2, y + 2, w - 4, 2, PAL.wood3);
+    drawPixelText(c, "600", x + 9, y + 5, 2, PAL.ink);
+    // 信箱
+    rect(c, x + w - 16, y + h - 12, 10, 8, PAL.rose2);
+    rect(c, x + w - 16, y + h - 12, 10, 2, PAL.rose);
+    rect(c, x + w - 13, y + h - 15, 2, 4, PAL.ink);
+    lights.push({ x: x + w - 11, y: y + h - 12, r: 8 });
+  }
+
+  /* ------------------------------ 世界预渲染 ------------------------------ */
+
+  function drawGroundTile(c, x, y, type) {
+    var px0 = x * TILE;
+    var py0 = y * TILE;
+    var h = hash(x, y, 2);
+
+    if (type === T.DEEP) {
+      rect(c, px0, py0, TILE, TILE, PAL.deep);
+      if (h > 0.82) {
+        rect(c, px0 + 4, py0 + 6, 6, 1, PAL.deep2);
+        rect(c, px0 + 10, py0 + 11, 4, 1, PAL.deep2);
+      }
+    } else if (type === T.SEA) {
+      rect(c, px0, py0, TILE, TILE, PAL.sea);
+      if (h > 0.7) rect(c, px0 + 3, py0 + 5, 7, 1, PAL.sea2);
+      if (h > 0.9) rect(c, px0 + 9, py0 + 12, 4, 1, PAL.foam);
+    } else if (type === T.SHALLOW) {
+      rect(c, px0, py0, TILE, TILE, PAL.shallow);
+      if (h > 0.62) rect(c, px0 + 4, py0 + 8, 6, 1, PAL.foam);
+    } else if (type === T.SAND) {
+      rect(c, px0, py0, TILE, TILE, h > 0.5 ? PAL.sand : PAL.sand3);
+      if (h > 0.8) rect(c, px0 + 5, py0 + 6, 2, 1, PAL.sand2);
+      if (h > 0.9) rect(c, px0 + 11, py0 + 12, 2, 1, PAL.sand2);
+    } else if (type === T.GRASS || type === T.GRASS2) {
+      rect(c, px0, py0, TILE, TILE, type === T.GRASS ? PAL.grass : PAL.grass2);
+      if (h > 0.62) {
+        rect(c, px0 + 4, py0 + 7, 2, 1, PAL.grassDark);
+        rect(c, px0 + 11, py0 + 12, 2, 1, PAL.grassDark);
+      }
+      if (h > 0.88) rect(c, px0 + 7, py0 + 3, 1, 2, PAL.grass3);
+    } else if (type === T.PATH) {
+      rect(c, px0, py0, TILE, TILE, h > 0.5 ? PAL.path : PAL.sand3);
+      if (h > 0.7) rect(c, px0 + 4, py0 + 5, 2, 1, PAL.path2);
+      if (h > 0.85) rect(c, px0 + 10, py0 + 11, 2, 1, PAL.path2);
+    } else if (type === T.POND) {
+      rect(c, px0, py0, TILE, TILE, h > 0.5 ? PAL.pond : PAL.pond2);
+      if (h > 0.6) rect(c, px0 + 4, py0 + 6, 5, 1, PAL.foam);
+    } else if (type === T.DOCK) {
+      rect(c, px0, py0, TILE, TILE, PAL.wood);
+      rect(c, px0, py0 + 4, TILE, 1, PAL.wood2);
+      rect(c, px0, py0 + 10, TILE, 1, PAL.wood2);
+      rect(c, px0 + 7, py0 + 1, 1, 3, PAL.wood3);
+      rect(c, px0 + 3, py0 + 7, 1, 3, PAL.wood3);
+    }
+  }
+
+  function renderWorld() {
+    worldCanvas.width = WORLD_W;
+    worldCanvas.height = WORLD_H;
+    worldCtx.imageSmoothingEnabled = false;
+
+    for (var y = 0; y < ROWS; y++) {
+      for (var x = 0; x < COLS; x++) {
+        drawGroundTile(worldCtx, x, y, terrain[y * COLS + x]);
+      }
+    }
+
+    // 池塘边与海岸线描边
+    for (var y2 = 0; y2 < ROWS; y2++) {
+      for (var x2 = 0; x2 < COLS; x2++) {
+        var type = terrain[y2 * COLS + x2];
+        var below = tileAt(x2, y2 + 1);
+        if (type === T.SAND && isWater(below)) rect(worldCtx, x2 * TILE, y2 * TILE + 12, TILE, 4, PAL.sand2);
+        if (type === T.POND && tileAt(x2, y2 - 1) !== T.POND) rect(worldCtx, x2 * TILE, y2 * TILE, TILE, 2, PAL.foam);
+      }
+    }
+
+    // 装饰 + 建筑按 y 排序
+    var drawables = decos.slice();
+    buildings.forEach(function (b) {
+      drawables.push({ type: "building", y: (b.y + b.h) * TILE - 1, b: b });
+    });
+    drawables.sort(function (a, b) { return a.y - b.y; });
+
+    drawables.forEach(function (d) {
+      if (d.type === "building") {
+        d.b.draw(worldCtx, d.b);
+      } else if (d.type === "tree") {
+        drawTree(worldCtx, d.x, d.y);
+      } else if (d.type === "bush") {
+        drawBush(worldCtx, d.x, d.y);
+      } else if (d.type === "flower") {
+        drawFlower(worldCtx, d.x, d.y, d.color);
+      } else if (d.type === "rock") {
+        drawRock(worldCtx, d.x, d.y);
+      } else if (d.type === "lamp") {
+        drawLamp(worldCtx, d.x, d.y);
+      }
+    });
+
+    // 码头边的小船
+    var bx = 30 * TILE + 8, by = 39 * TILE;
+    rect(worldCtx, bx - 14, by + 2, 28, 8, PAL.brown);
+    rect(worldCtx, bx - 10, by, 20, 4, PAL.brown2);
+    rect(worldCtx, bx + 4, by - 8, 2, 10, PAL.wood2);
+    rect(worldCtx, bx + 6, by - 8, 7, 5, PAL.paper);
+  }
+
+  function drawTree(c, x, y) {
+    rect(c, x - 3, y - 8, 6, 10, PAL.brown2);
+    rect(c, x - 2, y - 8, 4, 10, PAL.brown);
+    rect(c, x - 11, y - 22, 22, 14, PAL.green2);
+    rect(c, x - 8, y - 27, 16, 10, PAL.green);
+    rect(c, x - 5, y - 30, 10, 6, "#8FB07A");
+    rect(c, x - 6, y - 20, 4, 4, PAL.green2);
+  }
+
+  function drawBush(c, x, y) {
+    rect(c, x - 8, y - 7, 16, 8, PAL.green2);
+    rect(c, x - 6, y - 10, 12, 6, PAL.green);
+    rect(c, x - 3, y - 12, 6, 4, "#8FB07A");
+  }
+
+  function drawFlower(c, x, y, color) {
+    rect(c, x, y + 2, 1, 3, PAL.grassDark);
+    rect(c, x - 1, y, 3, 2, color);
+    rect(c, x, y - 1, 1, 1, PAL.gold);
+  }
+
+  function drawRock(c, x, y) {
+    rect(c, x - 6, y - 4, 12, 7, "#B9A78F");
+    rect(c, x - 4, y - 7, 8, 4, "#CDBBA1");
+    rect(c, x - 6, y + 2, 12, 2, "#94836D");
+  }
+
+  function drawLamp(c, x, y) {
+    rect(c, x - 1, y - 18, 2, 18, PAL.ink);
+    rect(c, x - 4, y - 22, 8, 5, PAL.ink);
+    rect(c, x - 3, y - 21, 6, 3, PAL.gold);
+    rect(c, x - 2, y - 19, 4, 1, PAL.white);
+  }
+
+  /* ------------------------------ 相机 / 视图 ------------------------------ */
+
+  function resize() {
+    var w = window.innerWidth || 400;
+    var h = window.innerHeight || 700;
+    var pixel = w < 700 ? 2 : 3;
+    view.pixel = pixel;
+    view.w = Math.max(160, Math.round(w / pixel));
+    view.h = Math.max(240, Math.round(h / pixel));
+    canvas.width = view.w;
+    canvas.height = view.h;
+    ctx.imageSmoothingEnabled = false;
+    clampCam();
+  }
+
+  function clampCam() {
+    var maxX = WORLD_W - view.w;
+    var maxY = WORLD_H - view.h;
+    cam.x = maxX <= 0 ? (WORLD_W - view.w) / 2 : clamp(cam.x, 0, maxX);
+    cam.y = maxY <= 0 ? (WORLD_H - view.h) / 2 : clamp(cam.y, 0, maxY);
+  }
+
+  function cameraOffset() {
+    var ox = view.w >= WORLD_W ? -Math.floor((view.w - WORLD_W) / 2) : Math.round(cam.x);
+    var oy = view.h >= WORLD_H ? -Math.floor((view.h - WORLD_H) / 2) : Math.round(cam.y);
+    return { x: ox, y: oy };
+  }
+
+  function updateCamera(dt) {
+    var tx = player.x - view.w / 2 + 8;
+    var ty = player.y - view.h / 2 - 6;
+    var k = Math.min(1, dt * 6);
+    cam.x += (tx - cam.x) * k;
+    cam.y += (ty - cam.y) * k;
+    clampCam();
+  }
+
+  /* ------------------------------ 寻路 ------------------------------------ */
+
+  function nearestWalkable(x, y) {
+    if (walkableTile(x, y)) return { x: x, y: y };
+    for (var r = 1; r <= 4; r++) {
+      for (var dy = -r; dy <= r; dy++) {
+        for (var dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          if (walkableTile(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+        }
+      }
+    }
+    return null;
+  }
+
+  function findPath(sx, sy, tx, ty) {
+    var target = nearestWalkable(tx, ty);
+    if (!target || !walkableTile(sx, sy)) return [];
+    tx = target.x;
+    ty = target.y;
+    if (sx === tx && sy === ty) return [{ x: tx, y: ty }];
+
+    var open = [{ x: sx, y: sy, g: 0, f: 0 }];
+    var came = {};
+    var gScore = {};
+    var startKey = sx + "," + sy;
+    var endKey = tx + "," + ty;
+    gScore[startKey] = 0;
+
+    var guard = 0;
+    while (open.length && guard++ < 6000) {
+      var best = 0;
+      for (var i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
+      var cur = open.splice(best, 1)[0];
+      var curKey = cur.x + "," + cur.y;
+
+      if (curKey === endKey) {
+        var path = [];
+        var k = endKey;
+        while (k && k !== startKey) {
+          var parts = k.split(",");
+          path.push({ x: Number(parts[0]), y: Number(parts[1]) });
+          k = came[k];
+        }
+        path.reverse();
+        return path;
+      }
+
+      var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (var d = 0; d < 4; d++) {
+        var nx = cur.x + dirs[d][0], ny = cur.y + dirs[d][1];
+        if (!walkableTile(nx, ny)) continue;
+        if (nx === sx && ny === sy) continue;
+        var nk = nx + "," + ny;
+        var tentative = gScore[curKey] + 1;
+        if (gScore[nk] !== undefined && tentative >= gScore[nk]) continue;
+        gScore[nk] = tentative;
+        came[nk] = curKey;
+        var h = Math.abs(nx - tx) + Math.abs(ny - ty);
+        open.push({ x: nx, y: ny, g: tentative, f: tentative + h });
+      }
+    }
+    return [];
+  }
+
+  function moveTo(tx, ty, pendingId) {
+    var sx = Math.floor(player.x / TILE);
+    var sy = Math.floor(player.y / TILE);
+    var path = findPath(sx, sy, tx, ty);
+    player.path = path;
+    player.pending = pendingId || null;
+    player.walking = path.length > 0;
+  }
+
+  function moveWithCollision(dx, dy) {
+    var nx = player.x + dx;
+    var ny = player.y + dy;
+    var feetX = Math.floor(nx / TILE);
+    var feetY = Math.floor((ny + 4) / TILE);
+    if (walkableTile(feetX, feetY)) player.x = nx;
+    var feetX2 = Math.floor(player.x / TILE);
+    var feetY2 = Math.floor((player.y + dy + 4) / TILE);
+    if (walkableTile(feetX2, feetY2)) player.y = ny;
+  }
+
+  /* ------------------------------ 交互提示 -------------------------------- */
+
+  var hintEl = document.getElementById("hint");
+  var hintText = document.getElementById("hint-text");
+
+  function nearestBuilding() {
+    var best = null;
+    var bestD = 30;
+    buildings.forEach(function (b) {
+      var d = Math.hypot(player.x - b.doorPx.x, player.y - b.doorPx.y);
+      if (d < bestD) { bestD = d; best = b; }
+    });
+    return best;
+  }
+
+  function updateHint() {
+    if (state.panelOpen) {
+      hintEl.hidden = true;
+      return;
+    }
+    var b = nearestBuilding();
+    state.near = b;
+    if (b) {
+      hintEl.hidden = false;
+      hintText.textContent = "进入 " + b.name;
+    } else {
+      hintEl.hidden = true;
+    }
+  }
+
+  function openBuilding(b) {
+    if (!b || state.panelOpen) return;
+    openPanel(b.id);
+  }
+
+  /* ------------------------------ 面板 ------------------------------------ */
+
+  var layer = document.getElementById("panel-layer");
+  var panelTitle = document.getElementById("panel-title");
+  var panelBody = document.getElementById("panel-body");
+  var panelClose = document.getElementById("panel-close");
+
+  function openPanel(id) {
+    if (!layer) return;
+    state.panelOpen = true;
+    var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
+    panelTitle.textContent = loc.name + (loc.sub ? " · " + loc.sub : "");
+
+    if (id === "sign") {
+      panelBody.innerHTML = homePanelHtml();
+    } else if (id === "help") {
+      panelTitle.textContent = "怎么玩";
+      panelBody.innerHTML = helpPanelHtml();
+    } else if (id === "egg") {
+      panelTitle.textContent = "只给你看的一段话";
+      panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + escapeHtml(C.egg || "") + "</p></div>";
+    } else {
+      panelBody.innerHTML =
+        '<p class="panel-sub">' + escapeHtml(loc.sub || "") + "</p>" +
+        '<div class="panel-placeholder"><div class="pixel-cube"></div>' +
+        "<p>这里还在搬东西进来 · " + escapeHtml(loc.name) + "</p></div>";
+    }
+
+    layer.hidden = false;
+    hintEl.hidden = true;
+    panelClose.focus();
+  }
+
+  function closePanel() {
+    if (!layer || layer.hidden) return;
+    state.panelOpen = false;
+    layer.hidden = true;
+    player.path = [];
+    player.pending = null;
+    updateHint();
+  }
+
+  function homePanelHtml() {
+    return '<div class="home-panel">' +
+      '<p class="home-dates">2025.04.09 — 2026.11.30</p>' +
+      '<p class="home-big" id="home-big">' + state.day + "</p>" +
+      '<p class="home-unit">在 一 起 的 第 几 天</p>' +
+      '<div class="home-rule"></div>' +
+      '<p class="home-intro">' + escapeHtml(C.intro || "") + "</p>" +
+      '<p class="home-note">' + escapeHtml(C.heroNote || "") + "</p>" +
+      "</div>";
+  }
+
+  function helpPanelHtml() {
+    var items = C.help || [];
+    return '<ul class="help-list">' + items.map(function (t) {
+      return "<li>" + escapeHtml(t) + "</li>";
+    }).join("") + "</ul>";
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function bindPanel() {
+    if (panelClose) panelClose.addEventListener("click", closePanel);
+    if (layer) {
+      layer.addEventListener("click", function (event) {
+        if (event.target === layer) closePanel();
+      });
+    }
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && state.panelOpen) closePanel();
+    });
+  }
+
+  /* ------------------------------ 日期 / HUD ------------------------------ */
+
+  function daysSinceStart() {
+    var parts = String(C.startDate || "2025-04-09").split("-");
+    var start = Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    var now = new Date();
+    var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    var diff = Math.floor((today - start) / 86400000);
+    return diff > 0 ? diff : 0;
+  }
+
+  var hudDay = document.getElementById("hud-day");
+  var hudLogo = document.getElementById("hud-logo");
+  var btnTime = document.getElementById("btn-time");
+  var btnHelp = document.getElementById("btn-help");
+
+  function updateHud() {
+    state.day = daysSinceStart();
+    if (hudDay) hudDay.textContent = "第 " + state.day + " 天";
+  }
+
+  function initEgg() {
+    var clicks = 0;
+    var timer = null;
+    if (!hudLogo) return;
+    hudLogo.addEventListener("click", function () {
+      clicks++;
+      clearTimeout(timer);
+      timer = setTimeout(function () { clicks = 0; }, 1600);
+      if (clicks >= 5) {
+        clicks = 0;
+        clearTimeout(timer);
+        openPanel("egg");
+      }
+    });
+  }
+
+  /* ------------------------------ 日夜切换 -------------------------------- */
+
+  function setNight(value) {
+    state.night = !!value;
+    if (btnTime) btnTime.textContent = state.night ? "白天" : "夜晚";
+    try { localStorage.setItem("island-night", state.night ? "1" : "0"); } catch (error) {}
+  }
+
+  function initTime() {
+    var stored = null;
+    try { stored = localStorage.getItem("island-night"); } catch (error) {}
+    var hour = new Date().getHours();
+    setNight(stored === "1" || (stored === null && (hour >= 19 || hour < 7)));
+    if (btnTime) {
+      btnTime.addEventListener("click", function () {
+        setNight(!state.night);
+        if (btnTime) btnTime.textContent = state.night ? "白天" : "夜晚";
+        btnTime.textContent = state.night ? "白天" : "夜晚";
+      });
+    }
+    if (btnHelp) btnHelp.addEventListener("click", function () { openPanel("help"); });
+  }
+
+  /* ------------------------------ 夜间绘制 -------------------------------- */
+
+  var fireflies = [];
+  var stars = [];
+
+  function initParticles() {
+    fireflies = [];
+    stars = [];
+    for (var i = 0; i < 26; i++) {
+      stars.push({
+        x: Math.floor(rand() * 480),
+        y: Math.floor(rand() * 270),
+        p: rand() * Math.PI * 2
+      });
+    }
+    for (var j = 0; j < 16; j++) {
+      fireflies.push({
+        x: 12 * TILE + rand() * 30 * TILE,
+        y: 8 * TILE + rand() * 24 * TILE,
+        p: rand() * Math.PI * 2,
+        s: 0.4 + rand() * 0.7
+      });
+    }
+  }
+
+  function drawNight(ox, oy, t) {
+    ctx.fillStyle = "rgba(35,31,58,0.55)";
+    ctx.fillRect(0, 0, view.w, view.h);
+
+    // 星星
+    ctx.fillStyle = "#FFF6D8";
+    stars.forEach(function (s) {
+      var sx = (s.x + ox * 0.25) % view.w;
+      var sy = (s.y + oy * 0.15) % view.h;
+      var a = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(t * 1.6 + s.p));
+      ctx.globalAlpha = a;
+      ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1);
+    });
+    ctx.globalAlpha = 1;
+
+    // 建筑与路灯灯光
+    lights.forEach(function (l) {
+      var lx = l.x - ox;
+      var ly = l.y - oy;
+      if (lx < -40 || ly < -40 || lx > view.w + 40 || ly > view.h + 40) return;
+      var flicker = 0.85 + 0.15 * Math.sin(t * 3 + l.x);
+      var r = l.r;
+      ctx.globalAlpha = 0.1 * flicker;
+      ctx.fillStyle = "#FFD98A";
+      ctx.beginPath();
+      ctx.arc(lx, ly, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.16 * flicker;
+      ctx.beginPath();
+      ctx.arc(lx, ly, r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.34 * flicker;
+      ctx.fillStyle = "#FFE9AE";
+      ctx.beginPath();
+      ctx.arc(lx, ly, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#FFF3C4";
+      ctx.fillRect(Math.round(lx) - 1, Math.round(ly) - 1, 2, 2);
+    });
+
+    // 灯塔光束
+    buildings.forEach(function (b) {
+      if (b.id !== "lighthouse") return;
+      var lx = b.x * TILE + b.w * TILE / 2 - ox;
+      var ly = b.y * TILE + 16 - oy;
+      var angle = t * 0.5;
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(angle);
+      ctx.globalAlpha = 0.09;
+      ctx.fillStyle = "#FFE9AE";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(150, -20);
+      ctx.lineTo(150, 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.rotate(Math.PI);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(90, -14);
+      ctx.lineTo(90, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    });
+
+    // 萤火虫
+    fireflies.forEach(function (f) {
+      var x = f.x + Math.sin(t * 0.7 + f.p) * 14 - ox;
+      var y = f.y + Math.cos(t * 0.9 + f.p * 1.3) * 10 - oy;
+      if (x < 0 || y < 0 || x > view.w || y > view.h) return;
+      var a = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 2.4 + f.p));
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#FFF3C4";
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      ctx.globalAlpha = a * 0.35;
+      ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1);
+      ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3);
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  /* ------------------------------ 更新 ------------------------------------ */
+
+  function updatePlayer(dt) {
+    if (state.panelOpen) return;
+
+    var dx = 0, dy = 0;
+    if (keys.left) dx -= 1;
+    if (keys.right) dx += 1;
+    if (keys.up) dy -= 1;
+    if (keys.down) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      player.path = [];
+      player.pending = null;
+      var len = Math.hypot(dx, dy) || 1;
+      var speed = 52;
+      moveWithCollision((dx / len) * speed * dt, (dy / len) * speed * dt);
+      player.walking = true;
+      player.step += dt;
+      if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+      return;
+    }
+
+    if (player.path.length) {
+      var next = player.path[0];
+      var target = tileCenter(next.x, next.y);
+      var vx = target.x - player.x;
+      var vy = target.y - player.y;
+      var dist = Math.hypot(vx, vy);
+      var speed2 = 50;
+      if (dist < 2.5) {
+        player.x = target.x;
+        player.y = target.y;
+        player.path.shift();
+        if (!player.path.length) {
+          player.walking = false;
+          if (player.pending) {
+            var b = buildings.filter(function (bb) { return bb.id === player.pending; })[0];
+            player.pending = null;
+            openBuilding(b);
+          }
+        }
+      } else {
+        player.x += (vx / dist) * speed2 * dt;
+        player.y += (vy / dist) * speed2 * dt;
+        if (Math.abs(vx) > 0.5) player.facing = vx > 0 ? 1 : -1;
+        player.walking = true;
+        player.step += dt;
+      }
+    } else {
+      player.walking = false;
+    }
+  }
+
+  function updatePets(dt) {
+    if (state.panelOpen) return;
+    pets.forEach(function (pet) {
+      if (!pet.moving) {
+        pet.timer -= dt;
+        if (pet.timer <= 0) {
+          var tx = Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
+          var ty = Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
+          if (walkableTile(tx, ty)) {
+            var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty);
+            if (path.length) {
+              pet.path = path;
+              pet.moving = true;
+            }
+          }
+          pet.timer = 2 + rand() * 4;
+        }
+        return;
+      }
+      var next = pet.path[0];
+      var target = tileCenter(next.x, next.y);
+      var dx = target.x - pet.x;
+      var dy = target.y - pet.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist < 2) {
+        pet.path.shift();
+        if (!pet.path.length) { pet.moving = false; pet.timer = 1.5 + rand() * 3; }
+      } else {
+        pet.x += (dx / dist) * pet.speed * dt;
+        pet.y += (dy / dist) * pet.speed * dt;
+        if (Math.abs(dx) > 0.5) pet.facing = dx > 0 ? 1 : -1;
+        pet.step += dt;
+      }
+    });
+  }
+
+  function updateCameraOnly(dt) {
+    updateCamera(dt);
+  }
+
+  /* ------------------------------ 绘制 ------------------------------------ */
+
+  function drawPair(ox, oy) {
+    var x = player.x - ox;
+    var y = player.y - oy;
+    var frame = player.walking ? Math.floor(player.step * 7) % 2 : 0;
+    var bob = player.walking ? 0 : Math.round(Math.sin(state.time * 2) * 0.5);
+    var boy = sprites.boy[frame];
+    var girl = sprites.girl[frame];
+
+    ctx.fillStyle = "rgba(35,31,34,.22)";
+    ctx.fillRect(Math.round(x) - 14, Math.round(y) + 12, 42, 3);
+
+    drawSprite(boy, x - 18, y - 6 + bob, player.facing);
+    drawSprite(girl, x + 6, y - 6 + bob, player.facing);
+
+    // 牵在一起的手（两像素爱心）
+    var hx = Math.round(x) - 3 + (player.facing > 0 ? 6 : -2);
+    var hy = Math.round(y) + 5 + bob;
+    ctx.fillStyle = PAL.rose;
+    ctx.fillRect(hx, hy, 2, 2);
+    ctx.fillRect(hx + 2, hy - 1, 1, 1);
+    ctx.fillRect(hx + 2, hy + 2, 1, 1);
+  }
+
+  function drawPet(pet, ox, oy) {
+    var frame = pet.moving ? Math.floor(pet.step * 6) % 2 : 0;
+    var sprite = sprites[pet.type][frame];
+    var x = pet.x - ox;
+    var y = pet.y - oy;
+    ctx.fillStyle = "rgba(35,31,34,.18)";
+    ctx.fillRect(Math.round(x) - 6, Math.round(y) + 4, 13, 2);
+    drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 3, pet.facing);
+  }
+
+  function draw(now) {
+    var t = now / 1000;
+    state.time = t;
+    var off = cameraOffset();
+    var ox = off.x, oy = off.y;
+
+    // 海背景（视野大于世界时）
+    ctx.fillStyle = PAL.deep;
+    ctx.fillRect(0, 0, view.w, view.h);
+    ctx.drawImage(worldCanvas, ox, oy, view.w, view.h, 0, 0, view.w, view.h);
+
+    // 动态水波
+    var x0 = Math.floor(Math.max(0, ox) / TILE);
+    var y0 = Math.floor(Math.max(0, oy) / TILE);
+    var x1 = Math.ceil(Math.min(WORLD_W, ox + view.w) / TILE);
+    var y1 = Math.ceil(Math.min(WORLD_H, oy + view.h) / TILE);
+    var phase = Math.floor(t * 2);
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var type = terrain[y * COLS + x];
+        if (type === T.SEA || type === T.SHALLOW || type === T.DEEP) {
+          var seed = x * 3 + y * 5 + phase;
+          if (seed % 19 === 0) {
+            ctx.fillStyle = "rgba(220,242,238,.55)";
+            ctx.fillRect(x * TILE + ((seed * 3) % 10), y * TILE + ((seed * 7) % 10), 3, 1);
+          }
+        }
+      }
+    }
+
+    // 实体按 y 排序
+    var drawables = [];
+    pets.forEach(function (pet) { drawables.push({ y: pet.y, draw: function () { drawPet(pet, ox, oy); } }); });
+    drawables.push({ y: player.y, draw: function () { drawPair(ox, oy); } });
+    drawables.sort(function (a, b) { return a.y - b.y; });
+    drawables.forEach(function (d) { d.draw(); });
+
+    // 粒子
+    drawParticles(ox, oy, t);
+
+    // 夜晚
+    if (state.night) drawNight(ox, oy, t);
+  }
+
+  function spawnHearts(x, y, count) {
+    for (var i = 0; i < count; i++) {
+      particles.push({
+        x: x + (rand() - 0.5) * 8,
+        y: y,
+        vx: (rand() - 0.5) * 8,
+        vy: -14 - rand() * 8,
+        life: 1.2,
+        max: 1.2
+      });
+    }
+  }
+
+  function drawParticles(ox, oy, t) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = PAL.rose;
+      var sx = Math.round(p.x - ox);
+      var sy = Math.round(p.y - oy);
+      ctx.fillRect(sx - 1, sy, 2, 1);
+      ctx.fillRect(sx, sy - 1, 1, 2);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function updateParticles(dt) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 18 * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  /* ------------------------------ 输入 ------------------------------------ */
+
+  function screenToWorld(clientX, clientY) {
+    var r = canvas.getBoundingClientRect();
+    var ax = ((clientX - r.left) / r.width) * view.w;
+    var ay = ((clientY - r.top) / r.height) * view.h;
+    var off = cameraOffset();
+    return { x: ax + off.x, y: ay + off.y };
+  }
+
+  function hitBuilding(wx, wy) {
+    for (var i = 0; i < buildings.length; i++) {
+      var b = buildings[i];
+      if (wx >= b.x * TILE && wx <= (b.x + b.w) * TILE && wy >= b.y * TILE && wy <= (b.y + b.h) * TILE) return b;
+    }
+    return null;
+  }
+
+  function interact(b) {
+    if (!b) return;
+    var d = Math.hypot(player.x - b.doorPx.x, player.y - b.doorPx.y);
+    if (d < 34) {
+      spawnHearts(b.doorPx.x, b.doorPx.y - 8, 4);
+      openPanel(b.id);
+    } else {
+      moveTo(b.door[0], b.door[1], b.id);
+    }
+  }
+
+  function onCanvasTap(event) {
+    if (state.panelOpen) return;
+    event.preventDefault();
+    var wx = 0, wy = 0;
+    if (event.touches && event.touches[0]) {
+      var p = screenToWorld(event.touches[0].clientX, event.touches[0].clientY);
+      wx = p.x; wy = p.y;
+    } else {
+      var q = screenToWorld(event.clientX, event.clientY);
+      wx = q.x; wy = q.y;
+    }
+
+    var b = hitBuilding(wx, wy);
+    if (b) {
+      interact(b);
+      return;
+    }
+
+    var tx = Math.floor(wx / TILE);
+    var ty = Math.floor(wy / TILE);
+    if (walkableTile(tx, ty)) {
+      moveTo(tx, ty, null);
+    }
+  }
+
+  function initInput() {
+    canvas.addEventListener("click", onCanvasTap);
+    canvas.addEventListener("touchstart", function (event) {
+      if (event.touches.length === 1) onCanvasTap(event);
+    }, { passive: false });
+
+    window.addEventListener("keydown", function (event) {
+      var key = event.key;
+      if (state.panelOpen) return;
+      if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
+      else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
+      else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
+      else if (key === "ArrowDown" || key === "s" || key === "S") { keys.down = true; event.preventDefault(); }
+      else if (key === "e" || key === "E" || key === "Enter" || key === " ") {
+        var b = nearestBuilding();
+        if (b) { interact(b); event.preventDefault(); }
+      }
+    });
+
+    window.addEventListener("keyup", function (event) {
+      var key = event.key;
+      if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = false;
+      else if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
+      else if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
+      else if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
+    });
+
+    window.addEventListener("blur", function () {
+      keys.left = keys.right = keys.up = keys.down = false;
+    });
+  }
+
+  /* ------------------------------ 主循环 ---------------------------------- */
+
+  var lastTime = 0;
+
+  function loop(now) {
+    var dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
+    lastTime = now;
+
+    if (!state.panelOpen) {
+      updatePlayer(dt);
+      updatePets(dt);
+      updateParticles(dt);
+      updateHint();
+    }
+    updateCameraOnly(dt);
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  /* ------------------------------ 启动 ------------------------------------ */
+
+  function boot() {
+    generateWorld();
+    buildSprites();
+    renderWorld();
+    initParticles();
+    updateHud();
+    initTime();
+    initEgg();
+    bindPanel();
+    initInput();
+    resize();
+    updateCamera(1);
+    requestAnimationFrame(loop);
+
+    window.addEventListener("resize", function () { resize(); });
+
+    // 调试用（不影响页面）
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel };
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();
