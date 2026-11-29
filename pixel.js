@@ -83,6 +83,8 @@
   var decos = [];
   var lights = [];
   var pets = [];
+  var islanders = [];
+  var labels = {};
   var particles = [];
   var shells = [];
   var fishJumps = [];
@@ -105,9 +107,18 @@
     time: 0,
     night: false,
     panelOpen: false,
+    creatorOpen: false,
     day: 1,
     near: null
   };
+
+  var CHAR_KEY = "island-characters";
+  var ACTIVE_KEY = "island-active-character";
+  var characters = [];
+  var activeId = null;
+  var creatorDraft = null;
+  var creatorBound = false;
+  var ISLANDER_SPOTS = [[27, 22], [24, 26], [31, 27], [30, 24], [22, 23], [35, 25], [29, 30]];
 
   var MINX = 9, MAXX = 48, MINY = 6, MAXY = 40;
 
@@ -175,12 +186,22 @@
     return type === T.DEEP || type === T.SEA || type === T.SHALLOW;
   }
 
+  // 玩家可以走陆地，也可以开船走海面
   function walkableTile(x, y) {
     if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
     var type = terrain[y * COLS + x];
-    if (isWater(type) || type === T.POND) return false;
+    if (type === T.POND) return false;
     if (blocked[y * COLS + x]) return false;
     return true;
+  }
+
+  // 小动物、其他岛民只走陆地
+  function walkableLandTile(x, y) {
+    return walkableTile(x, y) && !isWater(tileAt(x, y));
+  }
+
+  function waterAtPixel(x, y) {
+    return isWater(tileAt(Math.floor(x / TILE), Math.floor((y + 4) / TILE)));
   }
 
   /* ------------------------------ 地图生成 -------------------------------- */
@@ -348,10 +369,415 @@
   }
 
   function buildPets() {
-    pets = [
-      { type: "cat", x: 25 * TILE + 8, y: 23 * TILE + 8, tx: 25, ty: 23, moving: false, facing: 1, step: 0, timer: 1.5, frame: 0, speed: 22, name: "小猫" },
-      { type: "dog", x: 34 * TILE + 8, y: 30 * TILE + 8, tx: 34, ty: 30, moving: false, facing: 1, step: 0, timer: 2.5, frame: 0, speed: 18, name: "小狗" }
+    var defs = (C.pets && C.pets.length) ? C.pets : [
+      { id: "doudou", kind: "schnauzer", name: "豆豆", line: "汪。" },
+      { id: "meimei", kind: "corgi", name: "妹妹", line: "汪。" },
+      { id: "huahua", kind: "tusong", name: "花花", line: "汪。" }
     ];
+    var spots = [[25, 23], [34, 32], [38, 23]];
+    pets = defs.map(function (def, index) {
+      var spot = spots[index] || [28, 30];
+      return {
+        id: def.id,
+        kind: def.kind,
+        name: def.name,
+        line: def.line,
+        x: spot[0] * TILE + 8,
+        y: spot[1] * TILE + 8,
+        moving: false,
+        facing: 1,
+        step: 0,
+        timer: 1 + rand() * 2,
+        speed: 16 + rand() * 6
+      };
+    });
+  }
+
+  /* ------------------------------ 角色 ------------------------------------ */
+
+  function loadCharacters() {
+    var list = localGet(CHAR_KEY, []);
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (profile) {
+      return profile && typeof profile.id === "string" && typeof profile.name === "string" &&
+        (profile.gender === "boy" || profile.gender === "girl") && typeof profile.lookId === "string";
+    });
+  }
+
+  function saveCharacters() { localSet(CHAR_KEY, characters); }
+
+  function saveActive() {
+    try {
+      if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+      else localStorage.removeItem(ACTIVE_KEY);
+    } catch (error) {}
+  }
+
+  function profileById(id) {
+    for (var i = 0; i < characters.length; i++) if (characters[i].id === id) return characters[i];
+    return null;
+  }
+
+  function activeProfile() {
+    return activeId ? profileById(activeId) : null;
+  }
+
+  function firstLookId(gender) {
+    var looks = (C.character && C.character.looks && C.character.looks[gender]) || [];
+    return looks.length ? looks[0].id : "";
+  }
+
+  function paintAvatarCanvas(canvasEl, gender, lookId) {
+    var set = sprites.characters ? sprites.characters[lookId] : null;
+    if (!set || !canvasEl) return;
+    var g = canvasEl.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    var sprite = set[0];
+    var scale = Math.max(1, Math.floor(Math.min(canvasEl.width / sprite.width, canvasEl.height / sprite.height)));
+    var w = sprite.width * scale;
+    var h = sprite.height * scale;
+    g.drawImage(sprite, Math.floor((canvasEl.width - w) / 2), Math.floor((canvasEl.height - h) / 2), w, h);
+  }
+
+  function makeIslander(profile, x, y) {
+    var spot = nearestWalkable(Math.floor(x / TILE), Math.floor((y + 4) / TILE), true);
+    if (!spot) spot = { x: 28, y: 36 };
+    return {
+      profile: profile,
+      x: spot.x * TILE + 8,
+      y: spot.y * TILE + 8,
+      path: [],
+      moving: false,
+      facing: 1,
+      step: 0,
+      timer: 1 + rand() * 3,
+      speed: 22
+    };
+  }
+
+  function rebuildIslanders() {
+    islanders.length = 0;
+    if (!characters.length) return;
+    var others = characters.filter(function (profile) { return profile.id !== activeId; });
+    var used = [];
+    others.forEach(function (profile, index) {
+      var chosen = null;
+      for (var k = 0; k < ISLANDER_SPOTS.length; k++) {
+        var spot = ISLANDER_SPOTS[(index + k) % ISLANDER_SPOTS.length];
+        var wx = spot[0] * TILE + 8;
+        var wy = spot[1] * TILE + 8;
+        var farFromPlayer = Math.hypot(wx - player.x, wy - player.y) > 72;
+        var farFromOthers = used.every(function (u) { return Math.hypot(wx - u[0] * TILE, wy - u[1] * TILE) > 24; });
+        if (farFromPlayer && farFromOthers) { chosen = spot; break; }
+      }
+      if (!chosen) chosen = ISLANDER_SPOTS[index % ISLANDER_SPOTS.length];
+      used.push(chosen);
+      islanders.push(makeIslander(profile, chosen[0] * TILE + 8, chosen[1] * TILE + 8));
+    });
+  }
+
+  function setActiveProfile(id) {
+    if (!profileById(id) || id === activeId) return;
+    var idx = -1;
+    for (var i = 0; i < islanders.length; i++) {
+      if (islanders[i].profile.id === id) { idx = i; break; }
+    }
+    var nextPos = null;
+    if (idx >= 0) {
+      nextPos = { x: islanders[idx].x, y: islanders[idx].y };
+      islanders.splice(idx, 1);
+    }
+    activeId = id;
+    saveActive();
+    if (nextPos) {
+      player.x = nextPos.x;
+      player.y = nextPos.y;
+      player.path = [];
+      player.pending = null;
+    }
+    rebuildIslanders();
+  }
+
+  function updateIslanders(dt) {
+    if (state.panelOpen || state.creatorOpen) return;
+    islanders.forEach(function (isl) {
+      if (!isl.moving) {
+        isl.timer -= dt;
+        if (isl.timer <= 0) {
+          var tx = Math.round(isl.x / TILE) + Math.floor(rand() * 9) - 4;
+          var ty = Math.round(isl.y / TILE) + Math.floor(rand() * 9) - 4;
+          if (walkableLandTile(tx, ty)) {
+            var path = findPath(Math.floor(isl.x / TILE), Math.floor(isl.y / TILE), tx, ty, true);
+            if (path.length) {
+              isl.path = path;
+              isl.moving = true;
+            }
+          }
+          isl.timer = 2 + rand() * 4;
+        }
+        return;
+      }
+      var next = isl.path[0];
+      var target = tileCenter(next.x, next.y);
+      var dx = target.x - isl.x;
+      var dy = target.y - isl.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist < 2) {
+        isl.path.shift();
+        if (!isl.path.length) { isl.moving = false; isl.timer = 1.5 + rand() * 3; }
+      } else {
+        isl.x += (dx / dist) * isl.speed * dt;
+        isl.y += (dy / dist) * isl.speed * dt;
+        if (Math.abs(dx) > 0.5) isl.facing = dx > 0 ? 1 : -1;
+        isl.step += dt;
+      }
+    });
+  }
+
+  function drawIslander(isl, ox, oy) {
+    var set = (sprites.characters && sprites.characters[isl.profile.lookId]) || null;
+    if (!set) return;
+    var frame = isl.moving ? Math.floor(isl.step * 7) % 2 : 0;
+    var sprite = set[frame];
+    var x = isl.x - ox;
+    var y = isl.y - oy;
+    ctx.fillStyle = "rgba(35,31,34,.22)";
+    ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
+    drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4, isl.facing);
+  }
+
+  /* ------------------------------ 创建角色 -------------------------------- */
+
+  function showCreator(editProfile) {
+    var layer = byId("creator-layer");
+    if (!layer) return;
+    state.creatorOpen = true;
+    creatorDraft = editProfile
+      ? { id: editProfile.id, gender: editProfile.gender, name: editProfile.name, lookId: editProfile.lookId }
+      : { id: null, gender: "boy", name: "", lookId: firstLookId("boy") };
+    byId("creator-title").textContent = editProfile ? (C.character.editTitle || "改改你的样子") : (C.character.title || "先做一个你");
+    byId("creator-sub").textContent = editProfile ? (C.character.editIntro || "") : (C.character.intro || "");
+    byId("creator-name").value = creatorDraft.name;
+    byId("creator-name").placeholder = C.character.namePlaceholder || "写上你的名字";
+    byId("creator-error").textContent = "";
+    var cancel = byId("creator-cancel");
+    if (cancel) cancel.hidden = !(editProfile || characters.length > 0);
+    var start = byId("creator-start");
+    if (start) start.textContent = editProfile ? (C.character.save || "保存") : (C.character.start || "上岛");
+    updateCreatorGender();
+    renderCreatorLooks();
+    layer.hidden = false;
+    setTimeout(function () {
+      var nameInput = byId("creator-name");
+      if (nameInput) nameInput.focus();
+    }, 60);
+  }
+
+  function hideCreator() {
+    state.creatorOpen = false;
+    var layer = byId("creator-layer");
+    if (layer) layer.hidden = true;
+    if (!activeId && characters.length) {
+      activeId = characters[0].id;
+      saveActive();
+      rebuildIslanders();
+    }
+  }
+
+  function updateCreatorGender() {
+    var buttons = document.querySelectorAll(".gender-btn");
+    Array.prototype.forEach.call(buttons, function (button) {
+      button.classList.toggle("is-active", button.getAttribute("data-gender") === creatorDraft.gender);
+    });
+  }
+
+  function renderCreatorLooks() {
+    var container = byId("creator-looks");
+    if (!container || !creatorDraft) return;
+    var looks = (C.character && C.character.looks && C.character.looks[creatorDraft.gender]) || [];
+    if (!looks.some(function (look) { return look.id === creatorDraft.lookId; })) {
+      creatorDraft.lookId = looks.length ? looks[0].id : "";
+    }
+    container.innerHTML = looks.map(function (look) {
+      return '<button class="look-btn' + (look.id === creatorDraft.lookId ? " is-active" : "") + '" type="button" data-look="' + esc(look.id) + '">' +
+        '<canvas width="48" height="64" data-look-preview="' + esc(look.id) + '"></canvas>' +
+        '<span class="look-name">' + esc(look.name) + "</span></button>";
+    }).join("");
+    Array.prototype.forEach.call(container.querySelectorAll("[data-look-preview]"), function (canvasEl) {
+      paintAvatarCanvas(canvasEl, creatorDraft.gender, canvasEl.getAttribute("data-look-preview"));
+    });
+  }
+
+  function submitCreator() {
+    if (!creatorDraft) return;
+    var nameEl = byId("creator-name");
+    var errorEl = byId("creator-error");
+    var name = String(nameEl.value || "").trim().slice(0, 12);
+    if (!name) {
+      errorEl.textContent = "先起个名字吧";
+      nameEl.focus();
+      return;
+    }
+    if (!creatorDraft.lookId) {
+      errorEl.textContent = "挑一个形象吧";
+      return;
+    }
+    var isEdit = !!creatorDraft.id;
+    if (isEdit) {
+      var profile = profileById(creatorDraft.id);
+      if (!profile) return;
+      profile.name = name;
+      profile.gender = creatorDraft.gender;
+      profile.lookId = creatorDraft.lookId;
+      saveCharacters();
+    } else {
+      var first = characters.length === 0;
+      var created = {
+        id: "c" + Date.now().toString(36) + Math.floor(rand() * 900 + 100),
+        name: name,
+        gender: creatorDraft.gender,
+        lookId: creatorDraft.lookId,
+        createdAt: Date.now()
+      };
+      characters.push(created);
+      saveCharacters();
+      activeId = created.id;
+      saveActive();
+      if (first) {
+        player.x = 28 * TILE + 8;
+        player.y = 36 * TILE + 8;
+        player.path = [];
+        player.pending = null;
+        player.facing = 1;
+        updateCamera(1);
+      }
+    }
+    rebuildIslanders();
+    state.creatorOpen = false;
+    var layer = byId("creator-layer");
+    if (layer) layer.hidden = true;
+    showToast(isEdit ? "改好了" : "欢迎上岛，" + name);
+  }
+
+  function bindCreator() {
+    if (creatorBound) return;
+    creatorBound = true;
+    Array.prototype.forEach.call(document.querySelectorAll(".gender-btn"), function (button) {
+      button.addEventListener("click", function () {
+        if (!creatorDraft || creatorDraft.gender === button.getAttribute("data-gender")) return;
+        creatorDraft.gender = button.getAttribute("data-gender");
+        creatorDraft.lookId = firstLookId(creatorDraft.gender);
+        updateCreatorGender();
+        renderCreatorLooks();
+      });
+    });
+    var looksContainer = byId("creator-looks");
+    if (looksContainer) {
+      looksContainer.addEventListener("click", function (event) {
+        var button = event.target.closest ? event.target.closest(".look-btn") : null;
+        if (!button || !creatorDraft) return;
+        creatorDraft.lookId = button.getAttribute("data-look");
+        renderCreatorLooks();
+      });
+    }
+    var start = byId("creator-start");
+    if (start) start.addEventListener("click", submitCreator);
+    var cancel = byId("creator-cancel");
+    if (cancel) cancel.addEventListener("click", hideCreator);
+    var nameInput = byId("creator-name");
+    if (nameInput) {
+      nameInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); submitCreator(); }
+      });
+    }
+  }
+
+  function initCharacters() {
+    characters = loadCharacters();
+    var saved = "";
+    try { saved = localStorage.getItem(ACTIVE_KEY) || ""; } catch (error) {}
+    if (characters.some(function (profile) { return profile.id === saved; })) activeId = saved;
+    else activeId = characters.length ? characters[0].id : null;
+    if (activeId) {
+      saveActive();
+      rebuildIslanders();
+    } else {
+      showCreator(null);
+    }
+  }
+
+  /* ------------------------------ 角色面板 -------------------------------- */
+
+  function renderCharacters(body) {
+    var current = activeProfile();
+    var rows = characters.map(function (profile) {
+      var isCurrent = profile.id === activeId;
+      return '<div class="char-row' + (isCurrent ? " is-current" : "") + '">' +
+        '<canvas class="char-preview" data-preview="' + esc(profile.id) + '" width="48" height="64"></canvas>' +
+        '<div class="char-meta"><span class="char-name">' + esc(profile.name) + "</span>" +
+        '<span class="char-gender">' + esc((C.character.genders && C.character.genders[profile.gender]) || "") + "</span></div>" +
+        '<div class="char-actions">' +
+          (isCurrent ? '<span class="char-current">正在走</span>' : '<button class="pixel-btn small" type="button" data-switch="' + esc(profile.id) + '">换 TA 走</button>') +
+          '<button class="mini-btn danger" type="button" data-del-char="' + esc(profile.id) + '" aria-label="删掉">×</button>' +
+        "</div></div>";
+    }).join("");
+
+    body.innerHTML = '<div class="chars-wrap">' +
+      (current ? '<p class="chars-hint">现在在岛上走的是 <b>' + esc(current.name) + "</b></p>" : "") +
+      '<div class="char-list">' + rows + "</div>" +
+      '<div class="char-create-row"><button class="pixel-btn" type="button" id="char-add">＋ 新建一个角色</button>' +
+      (current ? '<button class="pixel-btn" type="button" id="char-edit">改名字 / 换样子</button>' : "") +
+      "</div>" +
+      '<p class="chars-note">不是当前角色的岛民会自己在岛上散步。</p></div>';
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-preview]"), function (canvasEl) {
+      var profile = profileById(canvasEl.getAttribute("data-preview"));
+      if (profile) paintAvatarCanvas(canvasEl, profile.gender, profile.lookId);
+    });
+
+    var add = byId("char-add");
+    if (add) add.addEventListener("click", function () { closePanel(); showCreator(null); });
+    var edit = byId("char-edit");
+    if (edit) edit.addEventListener("click", function () {
+      var profile = activeProfile();
+      if (!profile) return;
+      closePanel();
+      showCreator(profile);
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-switch]"), function (button) {
+      button.addEventListener("click", function () {
+        var profile = profileById(button.getAttribute("data-switch"));
+        if (!profile) return;
+        setActiveProfile(profile.id);
+        closePanel();
+        showToast("现在由 " + profile.name + " 在岛上走");
+      });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-del-char]"), function (button) {
+      button.addEventListener("click", async function () {
+        var profile = profileById(button.getAttribute("data-del-char"));
+        if (!profile) return;
+        var ok = await askConfirm("删掉「" + profile.name + "」这个角色？");
+        if (!ok) return;
+        var remaining = characters.filter(function (item) { return item.id !== profile.id; });
+        characters.length = 0;
+        Array.prototype.push.apply(characters, remaining);
+        saveCharacters();
+        if (activeId === profile.id) {
+          activeId = characters.length ? characters[0].id : null;
+          saveActive();
+          if (!activeId) {
+            closePanel();
+            rebuildIslanders();
+            showCreator(null);
+            return;
+          }
+        }
+        rebuildIslanders();
+        renderCharacters(body);
+      });
+    });
   }
 
   /* ------------------------------ 像素精灵 -------------------------------- */
@@ -432,50 +858,94 @@
     "............"
   ];
 
-  var CAT_A = [
-    ".H......H.",
-    "HHH....HHH",
-    "HSSHHHHSSH",
-    "HSESSSSESH",
-    "HSSSSSSSSH",
-    ".HSSSSSSH.",
-    "..HHHHHH..",
-    "...........".slice(0, 10)
-  ];
-
-  var CAT_B = [
-    ".H......H.",
-    "HHH....HHH",
-    "HSSHHHHSSH",
-    "HSESSSSESH",
-    "HSSSSSSSSH",
-    ".HSSSSSSH.",
-    "..HHHHHH..",
-    "...H..H..."
-  ];
-
-  var DOG_A = [
+  var SCHNAUZER_A = [
+    "............",
     ".HH......HH.",
     "HHHH....HHHH",
     "HSSHHHHHHSSH",
     "HSESSSSSSESH",
     "HSSSSSSSSSSH",
     ".HSSSSSSSSH.",
+    "..HSSSSSSHH.",
+    "...SSSSSS...",
     "..HHHHHHHH..",
-    "...HH..HH...",
-    "..........."
+    ".HH..HH..HH.",
+    ".H....H...H."
   ];
 
-  var DOG_B = [
+  var SCHNAUZER_B = [
+    "............",
     ".HH......HH.",
     "HHHH....HHHH",
+    "HSSHHHHHHSSH",
+    "HSESSSSSSESH",
+    "HSSSSSSSSSSH",
+    ".HSSSSSSSSH.",
+    "..HSSSSSSHH.",
+    "...SSSSSS...",
+    "..HHHHHHHH..",
+    "..HH..HH..H.",
+    "..H....H...."
+  ];
+
+  var CORGI_A = [
+    "............",
+    ".HH......HH.",
+    ".HHH....HHH.",
     "HSSHHHHHHSSH",
     "HSESSSSSSESH",
     "HSSSSSSSSSSH",
     ".HSSSSSSSSH.",
     "..HHHHHHHH..",
     "..HH....HH..",
-    "..........."
+    "..HH....HH..",
+    "..H......H..",
+    "............"
+  ];
+
+  var CORGI_B = [
+    "............",
+    ".HH......HH.",
+    ".HHH....HHH.",
+    "HSSHHHHHHSSH",
+    "HSESSSSSSESH",
+    "HSSSSSSSSSSH",
+    ".HSSSSSSSSH.",
+    "..HHHHHHHH..",
+    "..HH....HH..",
+    "..HH....HH..",
+    ".HH......HH.",
+    "............"
+  ];
+
+  var TUSONG_A = [
+    "..HHHHHHHH..",
+    ".HHSSSSSSHH.",
+    ".HSSSSSSSSH.",
+    ".HSSESSSESH.",
+    ".HSSSSSSSSH.",
+    ".HHSSSSSSHH.",
+    "..HHHHHHHH..",
+    "..HHHHHHHH..",
+    ".HH..HH..HH.",
+    ".H....H...H.",
+    "............",
+    "............"
+  ];
+
+  var TUSONG_B = [
+    "..HHHHHHHH..",
+    ".HHSSSSSSHH.",
+    ".HSSSSSSSSH.",
+    ".HSSESSSESH.",
+    ".HSSSSSSSSH.",
+    ".HHSSSSSSHH.",
+    "..HHHHHHHH..",
+    "..HHHHHHHH..",
+    "..HH....HH..",
+    "..HH....HH..",
+    "...H....H...",
+    "............"
   ];
 
   var sprites = {};
@@ -499,15 +969,45 @@
   }
 
   function buildSprites() {
-    var boyPal = { H: PAL.ink, S: "#F2C9A8", E: PAL.ink2, C: PAL.blue, D: PAL.blue2, P: "#6B6B7A", B: PAL.ink };
-    var girlPal = { H: "#6B4B3E", S: "#F6D3B3", E: PAL.ink2, C: PAL.pink, D: PAL.rose, P: "#6B6B7A", B: PAL.rose2 };
-    var catPal = { H: "#E3B27C", S: "#F6DDBB", E: PAL.ink2 };
-    var dogPal = { H: PAL.brown, S: "#E8CBA8", E: PAL.ink2 };
+    var looks = (C.character && C.character.looks) || {};
+    sprites.characters = {};
+    ["boy", "girl"].forEach(function (gender) {
+      (looks[gender] || []).forEach(function (look) {
+        var palette = {
+          H: look.hair,
+          S: look.skin,
+          E: PAL.ink2,
+          C: look.cloth,
+          D: look.clothDark,
+          P: look.pants,
+          B: look.boots
+        };
+        sprites.characters[look.id] = [
+          makeSprite(gender === "boy" ? BOY_ROWS_A : GIRL_ROWS_A, palette),
+          makeSprite(gender === "boy" ? BOY_ROWS_B : GIRL_ROWS_B, palette)
+        ];
+      });
+    });
 
-    sprites.boy = [makeSprite(BOY_ROWS_A, boyPal), makeSprite(BOY_ROWS_B, boyPal)];
-    sprites.girl = [makeSprite(GIRL_ROWS_A, girlPal), makeSprite(GIRL_ROWS_B, girlPal)];
-    sprites.cat = [makeSprite(CAT_A, catPal), makeSprite(CAT_B, catPal)];
-    sprites.dog = [makeSprite(DOG_A, dogPal), makeSprite(DOG_B, dogPal)];
+    var schnauzerPal = { H: "#8C8C8C", S: "#DDDDDD", E: PAL.ink2 };
+    var corgiPal = { H: "#E3A35C", S: "#F6E7D2", E: PAL.ink2 };
+    var tusongPal = { H: "#C99B72", S: "#F3E3C8", E: PAL.ink2 };
+    sprites.pets = {
+      schnauzer: [makeSprite(SCHNAUZER_A, schnauzerPal), makeSprite(SCHNAUZER_B, schnauzerPal)],
+      corgi: [makeSprite(CORGI_A, corgiPal), makeSprite(CORGI_B, corgiPal)],
+      tusong: [makeSprite(TUSONG_A, tusongPal), makeSprite(TUSONG_B, tusongPal)]
+    };
+  }
+
+  function avatarSprite(frame) {
+    var profile = activeProfile ? activeProfile() : null;
+    var lookId = profile ? profile.lookId : null;
+    var set = lookId && sprites.characters ? sprites.characters[lookId] : null;
+    if (!set) {
+      var keys = sprites.characters ? Object.keys(sprites.characters) : [];
+      set = keys.length ? sprites.characters[keys[0]] : null;
+    }
+    return set ? set[frame % 2] : null;
   }
 
   function drawSprite(sprite, x, y, facing) {
@@ -932,22 +1432,24 @@
 
   /* ------------------------------ 寻路 ------------------------------------ */
 
-  function nearestWalkable(x, y) {
-    if (walkableTile(x, y)) return { x: x, y: y };
-    for (var r = 1; r <= 4; r++) {
+  function nearestWalkable(x, y, landOnly) {
+    var canWalk = landOnly ? walkableLandTile : walkableTile;
+    if (canWalk(x, y)) return { x: x, y: y };
+    for (var r = 1; r <= 5; r++) {
       for (var dy = -r; dy <= r; dy++) {
         for (var dx = -r; dx <= r; dx++) {
           if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-          if (walkableTile(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+          if (canWalk(x + dx, y + dy)) return { x: x + dx, y: y + dy };
         }
       }
     }
     return null;
   }
 
-  function findPath(sx, sy, tx, ty) {
-    var target = nearestWalkable(tx, ty);
-    if (!target || !walkableTile(sx, sy)) return [];
+  function findPath(sx, sy, tx, ty, landOnly) {
+    var canWalk = landOnly ? walkableLandTile : walkableTile;
+    var target = nearestWalkable(tx, ty, landOnly);
+    if (!target || !canWalk(sx, sy)) return [];
     tx = target.x;
     ty = target.y;
     if (sx === tx && sy === ty) return [{ x: tx, y: ty }];
@@ -981,10 +1483,12 @@
       var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       for (var d = 0; d < 4; d++) {
         var nx = cur.x + dirs[d][0], ny = cur.y + dirs[d][1];
-        if (!walkableTile(nx, ny)) continue;
+        if (!canWalk(nx, ny)) continue;
         if (nx === sx && ny === sy) continue;
         var nk = nx + "," + ny;
-        var tentative = gScore[curKey] + 1;
+        var type = terrain[ny * COLS + nx];
+        var cost = landOnly || !isWater(type) ? 1 : 3;
+        var tentative = gScore[curKey] + cost;
         if (gScore[nk] !== undefined && tentative >= gScore[nk]) continue;
         gScore[nk] = tentative;
         came[nk] = curKey;
@@ -2354,6 +2858,10 @@
     panelBody.innerHTML = '<p class="panel-note">正在打开…</p>';
     panelClose.focus();
 
+    if (id === "characters") {
+      panelTitle.textContent = "角色";
+      return renderCharacters(panelBody);
+    }
     if (id === "help") {
       panelTitle.textContent = "怎么玩";
       panelBody.innerHTML = helpHtml();
@@ -2593,7 +3101,7 @@
       player.path = [];
       player.pending = null;
       var len = Math.hypot(dx, dy) || 1;
-      var speed = 52;
+      var speed = waterAtPixel(player.x, player.y) ? 58 : 52;
       moveWithCollision((dx / len) * speed * dt, (dy / len) * speed * dt);
       player.walking = true;
       player.step += dt;
@@ -2607,7 +3115,7 @@
       var vx = target.x - player.x;
       var vy = target.y - player.y;
       var dist = Math.hypot(vx, vy);
-      var speed2 = 50;
+      var speed2 = waterAtPixel(player.x, player.y) ? 56 : 50;
       if (dist < 2.5) {
         player.x = target.x;
         player.y = target.y;
@@ -2640,12 +3148,12 @@
         if (pet.timer <= 0) {
           var px = Math.floor(player.x / TILE);
           var py = Math.floor(player.y / TILE);
-          var nearPlayer = Math.hypot(pet.x - player.x, pet.y - player.y) < 110;
+          var nearPlayer = !waterAtPixel(player.x, player.y) && Math.hypot(pet.x - player.x, pet.y - player.y) < 110;
           var following = nearPlayer && rand() < 0.55;
           var tx = following ? px + (rand() < 0.5 ? -1 : 1) : Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
           var ty = following ? py + 1 : Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
-          if (walkableTile(tx, ty)) {
-            var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty);
+          if (walkableLandTile(tx, ty)) {
+            var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty, true);
             if (path.length) {
               pet.path = path;
               pet.moving = true;
@@ -2678,37 +3186,130 @@
 
   /* ------------------------------ 绘制 ------------------------------------ */
 
-  function drawPair(ox, oy) {
+  function drawBoat(x, y, t) {
+    var by = Math.round(y + 7 + Math.sin(t * 2.4) * 1.5);
+    ctx.fillStyle = "rgba(220,242,238,.55)";
+    ctx.fillRect(Math.round(x) - 22, by + 9, 7, 1);
+    ctx.fillRect(Math.round(x) + 15, by + 9, 7, 1);
+    ctx.fillRect(Math.round(x) - 28, by + 7, 5, 1);
+    ctx.fillRect(Math.round(x) + 23, by + 7, 5, 1);
+    // 船身
+    ctx.fillStyle = PAL.brown2;
+    ctx.fillRect(Math.round(x) - 15, by, 30, 4);
+    ctx.fillStyle = PAL.wood;
+    ctx.fillRect(Math.round(x) - 12, by - 3, 24, 3);
+    ctx.fillStyle = PAL.wood3;
+    ctx.fillRect(Math.round(x) - 9, by - 4, 18, 1);
+    ctx.fillStyle = PAL.brown;
+    ctx.fillRect(Math.round(x) - 15, by + 4, 30, 2);
+    ctx.fillStyle = PAL.ink2;
+    ctx.fillRect(Math.round(x) - 16, by + 1, 2, 3);
+    ctx.fillRect(Math.round(x) + 14, by + 1, 2, 3);
+    // 桅杆和帆
+    ctx.fillStyle = PAL.wood2;
+    ctx.fillRect(Math.round(x) - 1, by - 24, 2, 21);
+    for (var i = 0; i < 7; i++) {
+      ctx.fillStyle = i % 2 === 0 ? PAL.paper : "#F2E4D4";
+      ctx.fillRect(Math.round(x) + 1, by - 23 + i * 2, 10 - i, 2);
+    }
+    ctx.fillStyle = PAL.rose;
+    ctx.fillRect(Math.round(x) + 1, by - 27, 7, 3);
+    ctx.fillStyle = PAL.gold;
+    ctx.fillRect(Math.round(x) + 6, by - 27, 2, 3);
+  }
+
+  function drawPlayer(ox, oy) {
     var x = player.x - ox;
     var y = player.y - oy;
     var frame = player.walking ? Math.floor(player.step * 7) % 2 : 0;
     var bob = player.walking ? 0 : Math.round(Math.sin(state.time * 2) * 0.5);
-    var boy = sprites.boy[frame];
-    var girl = sprites.girl[frame];
+    var sprite = avatarSprite(frame);
+    if (!sprite) return;
+    var sailing = waterAtPixel(player.x, player.y);
 
-    ctx.fillStyle = "rgba(35,31,34,.22)";
-    ctx.fillRect(Math.round(x) - 14, Math.round(y) + 12, 42, 3);
-
-    drawSprite(boy, x - 18, y - 6 + bob, player.facing);
-    drawSprite(girl, x + 6, y - 6 + bob, player.facing);
-
-    // 牵在一起的手（两像素爱心）
-    var hx = Math.round(x) - 3 + (player.facing > 0 ? 6 : -2);
-    var hy = Math.round(y) + 5 + bob;
-    ctx.fillStyle = PAL.rose;
-    ctx.fillRect(hx, hy, 2, 2);
-    ctx.fillRect(hx + 2, hy - 1, 1, 1);
-    ctx.fillRect(hx + 2, hy + 2, 1, 1);
+    if (sailing) {
+      drawBoat(x, y, state.time);
+      drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 9 + bob, player.facing);
+    } else {
+      ctx.fillStyle = "rgba(35,31,34,.22)";
+      ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
+      drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4 + bob, player.facing);
+    }
   }
 
   function drawPet(pet, ox, oy) {
     var frame = pet.moving ? Math.floor(pet.step * 6) % 2 : 0;
-    var sprite = sprites[pet.type][frame];
+    var set = sprites.pets[pet.kind] || sprites.pets.schnauzer;
+    var sprite = set[frame];
     var x = pet.x - ox;
     var y = pet.y - oy;
     ctx.fillStyle = "rgba(35,31,34,.18)";
-    ctx.fillRect(Math.round(x) - 6, Math.round(y) + 4, 13, 2);
+    ctx.fillRect(Math.round(x) - 7, Math.round(y) + 4, 14, 2);
     drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 3, pet.facing);
+    // 不同小狗的尾巴
+    var tail = pet.kind === "corgi" ? "#F6E7D2" : (pet.kind === "schnauzer" ? "#8C8C8C" : "#C99B72");
+    ctx.fillStyle = tail;
+    var tx = pet.facing > 0 ? Math.round(x) - sprite.width / 2 - 3 : Math.round(x) + sprite.width / 2;
+    ctx.fillRect(tx, Math.round(y) - 5, 3, 3);
+  }
+
+  function petAt(wx, wy) {
+    for (var i = 0; i < pets.length; i++) {
+      var pet = pets[i];
+      if (Math.hypot(wx - pet.x, wy - pet.y) < 17) return pet;
+    }
+    return null;
+  }
+
+  function petInteract(pet) {
+    if (!pet) return;
+    spawnHearts(pet.x, pet.y - 6, 4);
+    showToast(pet.name + "：" + (pet.line || "汪！"));
+  }
+
+  /* ------------------------------ 名字标签 -------------------------------- */
+
+  function updateNameLabels(off) {
+    var stage = document.getElementById("island-stage");
+    if (!stage) return;
+    if (state.panelOpen || state.creatorOpen) {
+      Object.keys(labels).forEach(function (key) { labels[key].hidden = true; });
+      return;
+    }
+    var entries = [];
+    var profile = activeProfile ? activeProfile() : null;
+    if (profile) entries.push({ key: "self", name: profile.name, x: player.x, y: player.y, offY: 22, pet: false, self: true });
+    islanders.forEach(function (isl) {
+      entries.push({ key: "npc-" + isl.profile.id, name: isl.profile.name, x: isl.x, y: isl.y, offY: 18, pet: false });
+    });
+    pets.forEach(function (pet) {
+      entries.push({ key: "pet-" + pet.id, name: pet.name, x: pet.x, y: pet.y, offY: 13, pet: true });
+    });
+
+    var seen = {};
+    entries.forEach(function (entry) {
+      seen[entry.key] = true;
+      var el = labels[entry.key];
+      if (!el) {
+        el = document.createElement("span");
+        el.className = "island-name" + (entry.pet ? " is-pet" : "") + (entry.self ? " is-self" : "");
+        stage.appendChild(el);
+        labels[entry.key] = el;
+      }
+      el.textContent = entry.name;
+      var sx = (entry.x - off.x) / view.w;
+      var sy = (entry.y - entry.offY - off.y) / view.h;
+      if (sx < -0.12 || sx > 1.12 || sy < -0.12 || sy > 1.12) { el.hidden = true; return; }
+      el.hidden = false;
+      el.style.left = (sx * 100).toFixed(2) + "%";
+      el.style.top = (sy * 100).toFixed(2) + "%";
+    });
+    Object.keys(labels).forEach(function (key) {
+      if (!seen[key]) {
+        labels[key].remove();
+        delete labels[key];
+      }
+    });
   }
 
   function draw(now) {
@@ -2748,7 +3349,8 @@
     // 实体按 y 排序
     var drawables = [];
     pets.forEach(function (pet) { drawables.push({ y: pet.y, draw: function () { drawPet(pet, ox, oy); } }); });
-    drawables.push({ y: player.y, draw: function () { drawPair(ox, oy); } });
+    islanders.forEach(function (isl) { drawables.push({ y: isl.y, draw: function () { drawIslander(isl, ox, oy); } }); });
+    drawables.push({ y: player.y, draw: function () { drawPlayer(ox, oy); } });
     drawables.sort(function (a, b) { return a.y - b.y; });
     drawables.forEach(function (d) { d.draw(); });
 
@@ -2757,6 +3359,9 @@
 
     // 夜晚
     if (state.night) drawNight(ox, oy, t);
+
+    // 名字标签
+    updateNameLabels(off);
   }
 
   function spawnHearts(x, y, count) {
@@ -2826,7 +3431,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen) return;
+    if (state.panelOpen || state.creatorOpen) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -2835,6 +3440,12 @@
     } else {
       var q = screenToWorld(event.clientX, event.clientY);
       wx = q.x; wy = q.y;
+    }
+
+    var pet = petAt(wx, wy);
+    if (pet) {
+      petInteract(pet);
+      return;
     }
 
     var shell = shellAt(wx, wy);
@@ -2869,7 +3480,7 @@
 
     window.addEventListener("keydown", function (event) {
       var key = event.key;
-      if (state.panelOpen) return;
+      if (state.panelOpen || state.creatorOpen) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -2901,9 +3512,10 @@
     var dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
     lastTime = now;
 
-    if (!state.panelOpen) {
+    if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
+      updateIslanders(dt);
       updateParticles(dt);
       updateExtras(dt);
       updateHint();
@@ -2921,6 +3533,8 @@
     renderWorld();
     initParticles();
     initShells();
+    bindCreator();
+    initCharacters();
     updateHud();
     initTime();
     initEgg();
@@ -2929,6 +3543,8 @@
     bindViewer();
     var mapBtn = byId("btn-map");
     if (mapBtn) mapBtn.addEventListener("click", function () { openPanel("map"); });
+    var charBtn = byId("btn-character");
+    if (charBtn) charBtn.addEventListener("click", function () { openPanel("characters"); });
     initInput();
     resize();
     updateCamera(1);
@@ -2937,7 +3553,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel };
   }
 
   if (document.readyState === "loading") {

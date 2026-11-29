@@ -8,6 +8,39 @@ window.ISLAND_CONTENT = {
   intro: "从 2025 年 4 月 9 日开始，到今天。",
   heroNote: "你是我计划里唯一没变过的事。",
 
+  // 上岛角色：性别、名字、形象（颜色都在这里，改这里就能换衣服）
+  character: {
+    title: "先做一个你",
+    intro: "选个性别，起个名字，再挑个样子，就可以上岛了。",
+    editTitle: "改改你的样子",
+    editIntro: "名字和形象都能换，岛还是那座岛。",
+    namePlaceholder: "写上你的名字",
+    genders: { boy: "男孩", girl: "女孩" },
+    start: "上岛",
+    save: "保存",
+    looks: {
+      boy: [
+        { id: "boy-blue", name: "蓝衫", hair: "#4B3A3A", skin: "#F2C9A8", cloth: "#7A94AC", clothDark: "#5F7B95", pants: "#6B6B7A", boots: "#3A2C2C" },
+        { id: "boy-green", name: "绿衣", hair: "#3A2C2C", skin: "#F2C9A8", cloth: "#8FAE7E", clothDark: "#6E8F5E", pants: "#5E5560", boots: "#3A2C2C" },
+        { id: "boy-yellow", name: "黄帽", hair: "#4B3A3A", skin: "#EEC39F", cloth: "#E8CE8F", clothDark: "#C9A968", pants: "#6B6B7A", boots: "#4B3A3A" },
+        { id: "boy-white", name: "白T", hair: "#2F2A2A", skin: "#F6D3B3", cloth: "#F2EDE4", clothDark: "#D8CFC0", pants: "#7A94AC", boots: "#4B3A3A" }
+      ],
+      girl: [
+        { id: "girl-pink", name: "粉裙", hair: "#6B4B3E", skin: "#F6D3B3", cloth: "#E8C6C9", clothDark: "#C98D94", pants: "#6B6B7A", boots: "#A96F75" },
+        { id: "girl-white", name: "白裙", hair: "#4B3A3A", skin: "#F2C9A8", cloth: "#F6EFE6", clothDark: "#E3D6C4", pants: "#B7A99A", boots: "#6B4B3E" },
+        { id: "girl-blue", name: "蓝裙", hair: "#3A2C2C", skin: "#F6D3B3", cloth: "#A8C3D8", clothDark: "#7FA0BC", pants: "#6B6B7A", boots: "#5F7B95" },
+        { id: "girl-yellow", name: "黄裙", hair: "#7A5636", skin: "#EEC39F", cloth: "#EFDCA8", clothDark: "#D4BC7E", pants: "#8A6B55", boots: "#A96F75" }
+      ]
+    }
+  },
+
+  // 岛上的三只小狗
+  pets: [
+    { id: "doudou", kind: "schnauzer", name: "豆豆", line: "豆豆把下巴搁在你鞋上，不走了。" },
+    { id: "meimei", kind: "corgi", name: "妹妹", line: "妹妹绕着你转了一圈，尾巴快摇断了。" },
+    { id: "huahua", kind: "tusong", name: "花花", line: "花花凑过来闻了闻，又把头蹭过来。" }
+  ],
+
   // 连续点左上角「600天」5 次浮出来的话
   egg: "其实第一次见你那天，我就想过以后。只是那时候没敢说。",
 
@@ -61,11 +94,12 @@ window.ISLAND_CONTENT = {
   shellSecret: "三颗贝壳捡齐了。以后也一起，走很多很多次海边。",
 
   help: [
-    "点地面：两个小人牵手走过去",
-    "点房子 / 按 E：进屋",
+    "第一次上岛先做一个自己：选性别、填名字、挑形象",
+    "点地面走路；走到海边会自动上船，可以在海上开",
+    "点房子 / 按 E：进屋；右上角「角色」可以换人走",
     "右上角「地图」：找不到地方就打开看看",
     "点池塘可以喂鱼；沙滩上还藏着三个贝壳",
-    "右上角按钮：切换白天和夜晚",
-    "岛上还有些小东西可以点，自己找找看"
+    "岛上有三只狗：豆豆、妹妹、花花，点点它们",
+    "右上角按钮：切换白天和夜晚"
   ]
 };

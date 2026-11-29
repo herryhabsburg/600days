@@ -9,7 +9,7 @@
   <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
   <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <link rel="stylesheet" href="./pixel.css?v=5">
+  <link rel="stylesheet" href="./pixel.css?v=6">
 </head>
 <body>
   <div id="island-stage">
@@ -21,6 +21,7 @@
         <span class="hud-day" id="hud-day">第 599 天</span>
       </button>
       <div class="hud-actions">
+        <button class="pixel-btn" id="btn-character" type="button">角色</button>
         <button class="pixel-btn" id="btn-map" type="button">地图</button>
         <button class="pixel-btn" id="btn-time" type="button">夜晚</button>
         <button class="pixel-btn" id="btn-help" type="button">怎么玩</button>
@@ -33,6 +34,29 @@
     </div>
 
     <div class="island-foot">胡宇航 &amp; 张思雅 · 2025.04.09 — 以后</div>
+  </div>
+
+  <div class="creator-layer" id="creator-layer" hidden>
+    <div class="creator-card">
+      <p class="creator-kicker">像素纪念岛</p>
+      <h2 class="creator-title" id="creator-title">先做一个你</h2>
+      <p class="creator-sub" id="creator-sub">选个性别，起个名字，再挑个样子，就可以上岛了。</p>
+      <div class="creator-gender" id="creator-gender">
+        <button class="gender-btn is-active" type="button" data-gender="boy">男孩</button>
+        <button class="gender-btn" type="button" data-gender="girl">女孩</button>
+      </div>
+      <label class="creator-field">
+        <span>名字</span>
+        <input id="creator-name" type="text" maxlength="12" placeholder="写上你的名字" autocomplete="off">
+      </label>
+      <p class="creator-look-title">形象</p>
+      <div class="creator-looks" id="creator-looks"></div>
+      <p class="creator-error" id="creator-error"></p>
+      <div class="creator-actions">
+        <button class="pixel-btn" id="creator-cancel" type="button" hidden>先不弄</button>
+        <button class="pixel-btn" id="creator-start" type="button">上岛</button>
+      </div>
+    </div>
   </div>
 
   <div class="panel-layer" id="panel-layer" hidden>
@@ -72,7 +96,7 @@
     <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
   </noscript>
 
-  <script src="./content.js?v=5"></script>
-  <script src="./pixel.js?v=5" defer></script>
+  <script src="./content.js?v=6"></script>
+  <script src="./pixel.js?v=6" defer></script>
 </body>
 </html>
