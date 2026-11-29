@@ -1054,65 +1054,802 @@
   var panelBody = document.getElementById("panel-body");
   var panelClose = document.getElementById("panel-close");
 
-  function openPanel(id) {
-    if (!layer) return;
-    state.panelOpen = true;
-    var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
-    panelTitle.textContent = loc.name + (loc.sub ? " · " + loc.sub : "");
+  var toastEl = document.getElementById("island-toast");
+  var dialogLayer = document.getElementById("dialog-layer");
+  var dialogTitle = document.getElementById("dialog-title");
+  var dialogDesc = document.getElementById("dialog-desc");
+  var dialogInput = document.getElementById("dialog-input");
+  var dialogError = document.getElementById("dialog-error");
+  var dialogOk = document.getElementById("dialog-ok");
+  var dialogCancel = document.getElementById("dialog-cancel");
+  var dialogResolve = null;
+  var dialogMode = null;
 
-    if (id === "sign") {
-      panelBody.innerHTML = homePanelHtml();
-    } else if (id === "help") {
-      panelTitle.textContent = "怎么玩";
-      panelBody.innerHTML = helpPanelHtml();
-    } else if (id === "egg") {
-      panelTitle.textContent = "只给你看的一段话";
-      panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + escapeHtml(C.egg || "") + "</p></div>";
-    } else {
-      panelBody.innerHTML =
-        '<p class="panel-sub">' + escapeHtml(loc.sub || "") + "</p>" +
-        '<div class="panel-placeholder"><div class="pixel-cube"></div>' +
-        "<p>这里还在搬东西进来 · " + escapeHtml(loc.name) + "</p></div>";
-    }
+  var viewer = document.getElementById("viewer");
+  var viewerStage = document.getElementById("viewer-stage");
+  var viewerCaption = document.getElementById("viewer-caption");
+  var viewerItems = [];
+  var viewerIndex = 0;
+  var viewerKind = "photo";
 
-    layer.hidden = false;
-    hintEl.hidden = true;
-    panelClose.focus();
-  }
+  var media = { photos: [], videos: [] };
+  var apiProbe = null;
+  var panelToken = 0;
+  var CODE_KEY = "600days-code";
 
-  function closePanel() {
-    if (!layer || layer.hidden) return;
-    state.panelOpen = false;
-    layer.hidden = true;
-    player.path = [];
-    player.pending = null;
-    updateHint();
-  }
+  function byId(id) { return document.getElementById(id); }
 
-  function homePanelHtml() {
-    return '<div class="home-panel">' +
-      '<p class="home-dates">2025.04.09 — 2026.11.30</p>' +
-      '<p class="home-big" id="home-big">' + state.day + "</p>" +
-      '<p class="home-unit">在 一 起 的 第 几 天</p>' +
-      '<div class="home-rule"></div>' +
-      '<p class="home-intro">' + escapeHtml(C.intro || "") + "</p>" +
-      '<p class="home-note">' + escapeHtml(C.heroNote || "") + "</p>" +
-      "</div>";
-  }
-
-  function helpPanelHtml() {
-    var items = C.help || [];
-    return '<ul class="help-list">' + items.map(function (t) {
-      return "<li>" + escapeHtml(t) + "</li>";
-    }).join("") + "</ul>";
-  }
-
-  function escapeHtml(value) {
+  function esc(value) {
     return String(value == null ? "" : value)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function showToast(text, isError) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    toastEl.classList.toggle("is-error", !!isError);
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(function () { toastEl.hidden = true; }, isError ? 4000 : 2200);
+  }
+
+  /* ------------------------------ 暗号 / 确认 ------------------------------ */
+
+  function getCode() {
+    try { return localStorage.getItem(CODE_KEY) || ""; } catch (error) { return ""; }
+  }
+  function setCode(value) { try { localStorage.setItem(CODE_KEY, value); } catch (error) {} }
+  function clearCode() { try { localStorage.removeItem(CODE_KEY); } catch (error) {} }
+
+  function openDialog(opt) {
+    return new Promise(function (resolve) {
+      dialogMode = opt;
+      dialogTitle.textContent = opt.title || "确认";
+      dialogDesc.textContent = opt.desc || "";
+      dialogError.textContent = "";
+      if (opt.input) {
+        dialogInput.hidden = false;
+        dialogInput.value = "";
+        dialogInput.type = opt.password === false ? "text" : "password";
+      } else {
+        dialogInput.hidden = true;
+      }
+      dialogOk.textContent = opt.confirmText || "确定";
+      dialogCancel.textContent = opt.cancelText || "取消";
+      dialogLayer.hidden = false;
+      dialogResolve = resolve;
+      setTimeout(function () {
+        if (opt.input) dialogInput.focus();
+        else dialogOk.focus();
+      }, 40);
+    });
+  }
+
+  function closeDialog(value) {
+    if (!dialogLayer || dialogLayer.hidden) return;
+    dialogLayer.hidden = true;
+    dialogMode = null;
+    var resolve = dialogResolve;
+    dialogResolve = null;
+    if (resolve) resolve(value);
+  }
+
+  function askConfirm(text) {
+    return openDialog({ title: "确认一下", desc: text, input: false, confirmText: "确定" }).then(function (v) {
+      return v === true;
+    });
+  }
+
+  function asyncCode(reason) {
+    return openDialog({
+      title: "对个暗号",
+      desc: reason || "暗号问宇航要。",
+      input: true,
+      confirmText: "确定"
+    });
+  }
+
+  function ensureCode(reason) {
+    var code = getCode();
+    if (code) return Promise.resolve(code);
+    return asyncCode(reason).then(function (value) {
+      if (value) setCode(value);
+      return value || null;
+    });
+  }
+
+  function bindDialog() {
+    if (!dialogLayer) return;
+    dialogOk.addEventListener("click", function () {
+      if (dialogMode && dialogMode.input) {
+        var value = dialogInput.value.trim();
+        if (!value) { dialogError.textContent = "暗号不能为空"; return; }
+        closeDialog(value);
+      } else {
+        closeDialog(true);
+      }
+    });
+    dialogCancel.addEventListener("click", function () { closeDialog(null); });
+    dialogLayer.addEventListener("click", function (event) {
+      if (event.target === dialogLayer) closeDialog(null);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (dialogLayer.hidden) return;
+      if (event.key === "Escape") closeDialog(null);
+      if (event.key === "Enter") {
+        if (dialogMode && dialogMode.input) {
+          event.preventDefault();
+          dialogOk.click();
+        } else {
+          event.preventDefault();
+          closeDialog(true);
+        }
+      }
+    });
+  }
+
+  /* ------------------------------ 接口 ------------------------------------ */
+
+  function apiCheck() {
+    if (!apiProbe) {
+      apiProbe = fetch("./api/health", { cache: "no-store" })
+        .then(function (response) { return response.ok; })
+        .catch(function () { return false; });
+    }
+    return apiProbe;
+  }
+
+  function apiGet(path) {
+    return fetch("./api" + path, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    });
+  }
+
+  function apiSend(path, method, body, auth) {
+    var headers = { "Content-Type": "application/json" };
+    if (auth) headers.Authorization = "Bearer " + getCode();
+    return fetch("./api" + path, {
+      method: method,
+      headers: headers,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (data) {
+        if (!response.ok) {
+          var error = new Error((data && data.error) || ("HTTP " + response.status));
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      });
+    });
+  }
+
+  function refreshMedia() {
+    return apiGet("/media").then(function (data) {
+      media.photos = data.photos || [];
+      media.videos = data.videos || [];
+      return true;
+    }).catch(function () {
+      media.photos = [];
+      media.videos = [];
+      return false;
+    });
+  }
+
+  /* ------------------------------ 上传 / 删除 ------------------------------ */
+
+  function pickFiles(accept, multiple, callback) {
+    var input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.multiple = !!multiple;
+    input.style.display = "none";
+    document.body.appendChild(input);
+    input.addEventListener("change", function () {
+      var files = Array.prototype.slice.call(input.files || []);
+      input.remove();
+      callback(files);
+    });
+    input.click();
+  }
+
+  function uploadFile(file, kind, onProgress, purpose) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "./api/upload");
+      xhr.setRequestHeader("Authorization", "Bearer " + getCode());
+      xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+      xhr.setRequestHeader("X-Kind", kind);
+      if (purpose) xhr.setRequestHeader("X-Purpose", purpose);
+      xhr.upload.onprogress = function (event) {
+        if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+      };
+      xhr.onload = function () {
+        var data = null;
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch (error) {}
+        if (xhr.status >= 200 && xhr.status < 300 && data && data.ok) resolve(data);
+        else {
+          var err = new Error("upload failed");
+          err.status = xhr.status;
+          reject(err);
+        }
+      };
+      xhr.onerror = function () {
+        var err = new Error("network");
+        err.status = 0;
+        reject(err);
+      };
+      xhr.send(file);
+    });
+  }
+
+  async function uploadOne(file, kind, purpose) {
+    var code = await ensureCode("添加东西要先对个暗号。");
+    if (!code) return null;
+    try {
+      var data = await uploadFile(file, kind, function (progress) {
+        showToast("上传中 " + Math.round(progress * 100) + "%");
+      }, purpose);
+      return data.item || null;
+    } catch (error) {
+      if (error.status === 401) {
+        clearCode();
+        showToast("暗号不对，再输一次", true);
+        var again = await asyncCode("暗号不对，再输一次。");
+        if (again) { setCode(again); return uploadOne(file, kind, purpose); }
+        return null;
+      }
+      showToast("上传失败" + (error.status === 413 ? "：文件太大" : ""), true);
+      return null;
+    }
+  }
+
+  function chooseFiles(kind, purpose, done) {
+    var accept = kind === "video" ? "video/*" : "image/*";
+    pickFiles(accept, true, async function (files) {
+      if (!files.length) return;
+      if (!(await apiCheck())) {
+        showToast("本地预览不能上传：部署后或 node server/server.js --static 打开", true);
+        return;
+      }
+      var added = [];
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        var limit = kind === "video" ? 200 * 1024 * 1024 : 20 * 1024 * 1024;
+        if (file.size > limit) {
+          showToast("文件太大：" + file.name, true);
+          continue;
+        }
+        var item = await uploadOne(file, kind, purpose);
+        if (item) added.push(item);
+      }
+      if (added.length) {
+        showToast("好了，放上去了");
+        if (done) done(added);
+      }
+    });
+  }
+
+  async function removeMedia(item) {
+    if (!(await apiCheck())) {
+      showToast("本地预览不能删除", true);
+      return false;
+    }
+    var ok = await askConfirm("删除这个" + (item.type === "video" ? "视频" : "照片") + "？删了就找不回来。");
+    if (!ok) return false;
+    if (!(await ensureCode("删除需要暗号。"))) return false;
+    try {
+      await apiSend("/media?id=" + encodeURIComponent(item.id), "DELETE", null, true);
+      showToast("删掉了");
+      return true;
+    } catch (error) {
+      if (error.status === 401) clearCode();
+      showToast("删除失败，再试一次", true);
+      return false;
+    }
+  }
+
+  async function saveOrder(kind, displayItems) {
+    if (!(await ensureCode("调整顺序要先对个暗号。"))) return false;
+    var ids = displayItems.slice().reverse().map(function (item) { return item.id; });
+    try {
+      var data = await apiSend("/media/order", "POST", { kind: kind, ids: ids }, true);
+      media.photos = data.photos || media.photos;
+      media.videos = data.videos || media.videos;
+      showToast("顺序保存好了");
+      return true;
+    } catch (error) {
+      showToast("顺序没保存上，再试一次", true);
+      return false;
+    }
+  }
+
+  /* ------------------------------ 看图 / 看视频 ---------------------------- */
+
+  function bindViewer() {
+    if (!viewer) return;
+    byId("viewer-close").addEventListener("click", closeViewer);
+    byId("viewer-prev").addEventListener("click", function () { viewerStep(-1); });
+    byId("viewer-next").addEventListener("click", function () { viewerStep(1); });
+    viewer.addEventListener("click", function (event) {
+      if (event.target === viewer) closeViewer();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (viewer.hidden) return;
+      if (event.key === "Escape") closeViewer();
+      else if (event.key === "ArrowLeft") viewerStep(-1);
+      else if (event.key === "ArrowRight") viewerStep(1);
+    });
+  }
+
+  function openViewer(items, index, kind) {
+    if (!viewer || !items.length) return;
+    viewerItems = items.slice();
+    viewerIndex = clamp(index, 0, viewerItems.length - 1);
+    viewerKind = kind;
+    viewer.hidden = false;
+    paintViewer();
+  }
+
+  function paintViewer() {
+    var item = viewerItems[viewerIndex];
+    if (!item) return;
+    viewerStage.innerHTML = "";
+    if (viewerKind === "video") {
+      var video = document.createElement("video");
+      video.src = item.src;
+      video.controls = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      viewerStage.appendChild(video);
+    } else {
+      var img = document.createElement("img");
+      img.src = item.src;
+      img.alt = item.caption || "";
+      viewerStage.appendChild(img);
+    }
+    viewerCaption.textContent = item.caption || "";
+    var single = viewerItems.length < 2;
+    byId("viewer-prev").hidden = single;
+    byId("viewer-next").hidden = single;
+  }
+
+  function viewerStep(dir) {
+    if (!viewer || viewer.hidden || viewerItems.length < 2) return;
+    var video = viewerStage.querySelector("video");
+    if (video) { try { video.pause(); } catch (error) {} }
+    viewerIndex = (viewerIndex + dir + viewerItems.length) % viewerItems.length;
+    paintViewer();
+  }
+
+  function closeViewer() {
+    if (!viewer || viewer.hidden) return;
+    var video = viewerStage.querySelector("video");
+    if (video) { try { video.pause(); } catch (error) {} }
+    viewerStage.innerHTML = "";
+    viewer.hidden = true;
+  }
+
+  /* ------------------------------ 首页木牌 -------------------------------- */
+
+  function homeHtml(hero) {
+    return '<div class="home-panel">' +
+      '<p class="home-dates">2025.04.09 — 2026.11.30</p>' +
+      '<p class="home-big">' + state.day + "</p>" +
+      '<p class="home-unit">在 一 起 的 第 几 天</p>' +
+      '<div class="home-rule"></div>' +
+      '<p class="home-intro">' + esc(C.intro || "") + "</p>" +
+      '<p class="home-note">' + esc(C.heroNote || "") + "</p>" +
+      '<div class="home-photo-frame" id="home-photo">' +
+        (hero ? '<img src="' + esc(hero) + '" alt="我们的照片">' : '<div class="home-photo-empty">还没有换首页照片</div>') +
+      "</div>" +
+      '<div class="home-photo-actions">' +
+        '<button class="pixel-btn small" type="button" id="home-change">换一张</button>' +
+        (hero ? '<button class="pixel-btn small" type="button" id="home-reset">恢复默认</button>' : "") +
+      "</div>" +
+      "</div>";
+  }
+
+  async function renderHome(body) {
+    var token = ++panelToken;
+    var hero = "";
+    var api = await apiCheck();
+    if (api) {
+      try {
+        var data = await apiGet("/settings");
+        hero = (data.settings && data.settings.heroPhoto) || "";
+      } catch (error) {}
+    }
+    if (token !== panelToken || !state.panelOpen) return;
+    body.innerHTML = homeHtml(hero);
+
+    var change = byId("home-change");
+    if (change) {
+      change.addEventListener("click", function () {
+        chooseFiles("photo", "hero", function (added) {
+          if (!added.length) return;
+          apiSend("/settings", "POST", { heroPhoto: added[0].src }, true)
+            .then(function () { renderHome(body); showToast("首页照片换好了"); })
+            .catch(function () { showToast("照片没保存上", true); });
+        });
+      });
+    }
+    var reset = byId("home-reset");
+    if (reset) {
+      reset.addEventListener("click", async function () {
+        if (!(await askConfirm("恢复成默认的占位图？"))) return;
+        if (!(await ensureCode("换照片需要暗号。"))) return;
+        apiSend("/settings", "POST", { heroPhoto: "" }, true)
+          .then(function () { renderHome(body); showToast("恢复默认了"); })
+          .catch(function () { showToast("没保存上", true); });
+      });
+    }
+  }
+
+  /* ------------------------------ 悄悄话灯塔 ------------------------------ */
+
+  function renderLetter(body) {
+    var token = ++panelToken;
+    var lines = C.letter || [];
+    body.innerHTML = '<div class="letter-paper" id="letter-paper">' +
+      lines.map(function () { return '<p class="letter-line"></p>'; }).join("") +
+      '<p class="letter-sign">—— 胡宇航</p></div>' +
+      '<p class="letter-hint">点一下信纸，跳过打字</p>';
+
+    var nodes = panelBody.querySelectorAll(".letter-line");
+    var index = 0;
+    var pos = 0;
+    var timer = null;
+    var done = false;
+
+    function finish() {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      Array.prototype.forEach.call(nodes, function (node, i) {
+        node.textContent = lines[i] || "";
+        node.classList.remove("is-typing");
+      });
+    }
+
+    function step() {
+      if (done || token !== panelToken) return;
+      if (index >= nodes.length) return;
+      var node = nodes[index];
+      var text = lines[index] || "";
+      node.classList.add("is-typing");
+      if (pos < text.length) {
+        pos++;
+        node.textContent = text.slice(0, pos);
+        timer = setTimeout(step, 48 + Math.random() * 40);
+      } else {
+        node.classList.remove("is-typing");
+        index++;
+        pos = 0;
+        timer = setTimeout(step, 240);
+      }
+    }
+
+    var paper = byId("letter-paper");
+    if (paper) paper.addEventListener("click", finish);
+    timer = setTimeout(step, 420);
+  }
+
+  /* ------------------------------ 回忆照相馆 ------------------------------ */
+
+  function emptyState(text) {
+    return '<div class="empty-state"><div class="pixel-cube"></div><p>' + esc(text) + "</p></div>";
+  }
+
+  async function renderStudio(body) {
+    var token = ++panelToken;
+    body.innerHTML = '<p class="panel-note">正在把胶卷取出来…</p>';
+    var api = await apiCheck();
+    if (api) await refreshMedia();
+    else { media.photos = []; }
+    if (token !== panelToken || !state.panelOpen) return;
+
+    var display = media.photos.slice().reverse();
+    var html = '<div class="loc-toolbar"><span class="loc-count">' + display.length + ' 张照片</span>' +
+      '<button class="pixel-btn small" type="button" id="studio-add">＋ 添加照片</button></div>';
+
+    if (!display.length) {
+      html += emptyState(api ? "还没有照片，先放一张吧" : "本地预览看不到照片，部署后就有了");
+    } else {
+      html += '<div class="photo-grid">' + display.map(function (item, index) {
+        return '<div class="photo-cell" data-id="' + esc(item.id) + '">' +
+          '<button class="photo-open" type="button" data-index="' + index + '" aria-label="查看照片">' +
+          '<img src="' + esc(item.src) + '" alt="' + esc(item.caption || "照片") + '" loading="lazy">' +
+          "</button>" +
+          '<div class="cell-tools">' +
+            '<button class="mini-btn" type="button" data-move="-1" data-id="' + esc(item.id) + '" aria-label="往前挪">◀</button>' +
+            '<button class="mini-btn" type="button" data-move="1" data-id="' + esc(item.id) + '" aria-label="往后挪">▶</button>' +
+            '<button class="mini-btn danger" type="button" data-remove="' + esc(item.id) + '" aria-label="删除">×</button>' +
+          "</div></div>";
+      }).join("") + "</div>";
+    }
+    body.innerHTML = html;
+
+    var add = byId("studio-add");
+    if (add) {
+      add.addEventListener("click", function () {
+        chooseFiles("photo", null, function () { renderStudio(body); });
+      });
+    }
+
+    Array.prototype.forEach.call(body.querySelectorAll(".photo-open"), function (button) {
+      button.addEventListener("click", function () {
+        openViewer(display, Number(button.getAttribute("data-index")), "photo");
+      });
+    });
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-move]"), function (button) {
+      button.addEventListener("click", async function () {
+        var id = button.getAttribute("data-id");
+        var dir = Number(button.getAttribute("data-move"));
+        var index = display.findIndex(function (item) { return item.id === id; });
+        var next = index + dir;
+        if (next < 0 || next >= display.length) return;
+        var copy = display.slice();
+        var tmp = copy[index];
+        copy[index] = copy[next];
+        copy[next] = tmp;
+        if (await saveOrder("photo", copy)) {
+          renderStudio(body);
+        }
+      });
+    });
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-remove]"), function (button) {
+      button.addEventListener("click", async function () {
+        var id = button.getAttribute("data-remove");
+        var item = media.photos.filter(function (p) { return p.id === id; })[0];
+        if (!item) return;
+        if (await removeMedia(item)) renderStudio(body);
+      });
+    });
+  }
+
+  /* ------------------------------ 海边电影院 ------------------------------ */
+
+  async function renderCinema(body) {
+    var token = ++panelToken;
+    body.innerHTML = '<p class="panel-note">正在装胶片…</p>';
+    var api = await apiCheck();
+    if (api) await refreshMedia();
+    else { media.videos = []; }
+    if (token !== panelToken || !state.panelOpen) return;
+
+    var display = media.videos.slice().reverse();
+    var html = '<div class="loc-toolbar"><span class="loc-count">' + display.length + ' 段视频</span>' +
+      '<button class="pixel-btn small" type="button" id="cinema-add">＋ 添加视频</button></div>';
+
+    if (!display.length) {
+      html += emptyState(api ? "还没有视频，放一段吧" : "本地预览看不到视频，部署后就有了");
+    } else {
+      html += '<div class="video-grid">' + display.map(function (item, index) {
+        return '<div class="video-cell">' +
+          '<button class="video-tile" type="button" data-index="' + index + '" aria-label="播放视频">' +
+          '<video src="' + esc(item.src) + '#t=0.1" muted playsinline preload="metadata"></video>' +
+          '<span class="video-play">▶</span></button>' +
+          '<div class="cell-tools">' +
+            '<button class="mini-btn" type="button" data-move="-1" data-id="' + esc(item.id) + '" aria-label="往前挪">◀</button>' +
+            '<button class="mini-btn" type="button" data-move="1" data-id="' + esc(item.id) + '" aria-label="往后挪">▶</button>' +
+            '<button class="mini-btn danger" type="button" data-remove="' + esc(item.id) + '" aria-label="删除">×</button>' +
+          "</div></div>";
+      }).join("") + "</div>";
+    }
+    body.innerHTML = html;
+
+    var add = byId("cinema-add");
+    if (add) {
+      add.addEventListener("click", function () {
+        chooseFiles("video", null, function () { renderCinema(body); });
+      });
+    }
+
+    Array.prototype.forEach.call(body.querySelectorAll(".video-tile"), function (button) {
+      button.addEventListener("click", function () {
+        openViewer(display, Number(button.getAttribute("data-index")), "video");
+      });
+    });
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-move]"), function (button) {
+      button.addEventListener("click", async function () {
+        var id = button.getAttribute("data-id");
+        var dir = Number(button.getAttribute("data-move"));
+        var index = display.findIndex(function (item) { return item.id === id; });
+        var next = index + dir;
+        if (next < 0 || next >= display.length) return;
+        var copy = display.slice();
+        var tmp = copy[index];
+        copy[index] = copy[next];
+        copy[next] = tmp;
+        if (await saveOrder("video", copy)) renderCinema(body);
+      });
+    });
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-remove]"), function (button) {
+      button.addEventListener("click", async function () {
+        var id = button.getAttribute("data-remove");
+        var item = media.videos.filter(function (v) { return v.id === id; })[0];
+        if (!item) return;
+        if (await removeMedia(item)) renderCinema(body);
+      });
+    });
+  }
+
+  /* ------------------------------ 时光码头 -------------------------------- */
+
+  function renderDock(body) {
+    var token = ++panelToken;
+    var items = [];
+    var api = false;
+    var index = 0;
+
+    function paint() {
+      if (token !== panelToken || !state.panelOpen) return;
+      if (!items.length) {
+        body.innerHTML = '<div class="empty-state"><div class="pixel-cube"></div><p>还没有船票</p></div>';
+        return;
+      }
+      var item = items[index];
+      var date = String(item.date || "").replace(/-/g, ".");
+      body.innerHTML =
+        '<div class="ticket-wrap">' +
+          '<div class="ticket-card" id="ticket-card">' +
+            '<span class="ticket-stub">' + esc(date) + "</span>" +
+            '<h3 class="ticket-title">' + esc(item.title || "") + "</h3>" +
+            '<p class="ticket-text">' + esc(item.text || "") + "</p>" +
+            '<div class="ticket-foot"><span>' + (index + 1) + " / " + items.length + "</span><span>点一下翻下一张</span></div>" +
+          "</div>" +
+          '<div class="ticket-nav">' +
+            '<button class="pixel-btn small" type="button" id="ticket-prev">◀ 上一张</button>' +
+            '<button class="pixel-btn small" type="button" id="ticket-next">下一张 ▶</button>' +
+          "</div>" +
+          '<div class="ticket-actions">' +
+            (api ? '<button class="pixel-btn small" type="button" id="ticket-add">＋ 加一张船票</button>' : "") +
+            (api ? '<button class="pixel-btn small danger" type="button" id="ticket-remove">撕掉这张</button>' : "") +
+          "</div>" +
+          '<div id="story-form-wrap"></div>' +
+        "</div>";
+
+      var card = byId("ticket-card");
+      if (card) card.addEventListener("click", function () {
+        if (items.length > 1) { index = (index + 1) % items.length; paint(); }
+      });
+      var prev = byId("ticket-prev");
+      if (prev) prev.addEventListener("click", function () {
+        if (items.length > 1) { index = (index - 1 + items.length) % items.length; paint(); }
+      });
+      var next = byId("ticket-next");
+      if (next) next.addEventListener("click", function () {
+        if (items.length > 1) { index = (index + 1) % items.length; paint(); }
+      });
+      var add = byId("ticket-add");
+      if (add) add.addEventListener("click", showForm);
+      var remove = byId("ticket-remove");
+      if (remove) remove.addEventListener("click", async function () {
+        if (!(await askConfirm("撕掉这张船票？"))) return;
+        if (!(await ensureCode("撕船票要先对个暗号。"))) return;
+        try {
+          var data = await apiSend("/stories", "POST", { action: "remove", id: item.id }, true);
+          items = data.items || [];
+          if (items.length) index = Math.min(index, items.length - 1);
+          showToast("撕掉了");
+          paint();
+        } catch (error) {
+          if (error.status === 401) clearCode();
+          showToast("没撕下来，再试一次", true);
+        }
+      });
+    }
+
+    function showForm() {
+      var wrap = byId("story-form-wrap");
+      if (!wrap) return;
+      wrap.innerHTML = '<form class="story-form" id="story-form">' +
+        '<input type="date" id="sf-date" aria-label="日期">' +
+        '<input type="text" id="sf-title" maxlength="24" placeholder="标题" aria-label="标题">' +
+        '<textarea id="sf-text" maxlength="140" placeholder="一句话" aria-label="故事内容"></textarea>' +
+        '<button class="pixel-btn small" type="submit">钉上去</button></form>';
+      wrap.querySelector("#story-form").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        var date = wrap.querySelector("#sf-date").value;
+        var title = wrap.querySelector("#sf-title").value.trim();
+        var text = wrap.querySelector("#sf-text").value.trim();
+        if (!date || !title) { showToast("日期和标题要填", true); return; }
+        if (!(await ensureCode("放船票要先对个暗号。"))) return;
+        try {
+          var data = await apiSend("/stories", "POST", { action: "add", date: date, title: title, text: text }, true);
+          items = data.items || [];
+          index = items.length - 1;
+          showToast("钉上去了");
+          paint();
+        } catch (error) {
+          if (error.status === 401) clearCode();
+          showToast("没钉上，再试一次", true);
+        }
+      });
+    }
+
+    apiCheck().then(function (ok) {
+      api = ok;
+      if (!ok) {
+        items = (C.storySeed || []).slice().sort(function (a, b) {
+          return String(a.date).localeCompare(String(b.date));
+        });
+        index = Math.max(0, items.length - 1);
+        paint();
+        return;
+      }
+      apiGet("/stories").then(function (data) {
+        items = (data.items || []).sort(function (a, b) {
+          return String(a.date).localeCompare(String(b.date));
+        });
+        index = Math.max(0, items.length - 1);
+        paint();
+      }).catch(function () {
+        items = (C.storySeed || []).slice();
+        index = Math.max(0, items.length - 1);
+        paint();
+      });
+    });
+  }
+
+  /* ------------------------------ 面板外壳 -------------------------------- */
+
+  function helpHtml() {
+    var items = C.help || [];
+    return '<ul class="help-list">' + items.map(function (text) {
+      return "<li>" + esc(text) + "</li>";
+    }).join("") + "</ul>";
+  }
+
+  function openPanel(id) {
+    if (!layer) return;
+    state.panelOpen = true;
+    panelToken++;
+    var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
+    panelTitle.textContent = loc.name + (loc.sub ? " · " + loc.sub : "");
+    layer.hidden = false;
+    hintEl.hidden = true;
+    panelBody.innerHTML = '<p class="panel-note">正在打开…</p>';
+    panelClose.focus();
+
+    if (id === "help") {
+      panelTitle.textContent = "怎么玩";
+      panelBody.innerHTML = helpHtml();
+      return;
+    }
+    if (id === "egg") {
+      panelTitle.textContent = "只给你看的一段话";
+      panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + esc(C.egg || "") + "</p></div>";
+      return;
+    }
+    if (id === "sign") return renderHome(panelBody);
+    if (id === "lighthouse") return renderLetter(panelBody);
+    if (id === "studio") return renderStudio(panelBody);
+    if (id === "cinema") return renderCinema(panelBody);
+    if (id === "dock") return renderDock(panelBody);
+
+    panelBody.innerHTML = '<p class="panel-sub">' + esc(loc.sub || "") + "</p>" +
+      '<div class="panel-placeholder"><div class="pixel-cube"></div><p>这里还在搬东西进来 · ' + esc(loc.name) + "</p></div>";
+  }
+
+  function closePanel() {
+    if (!layer || layer.hidden) return;
+    state.panelOpen = false;
+    panelToken++;
+    layer.hidden = true;
+    panelBody.innerHTML = "";
+    player.path = [];
+    player.pending = null;
+    updateHint();
   }
 
   function bindPanel() {
@@ -1623,6 +2360,8 @@
     initTime();
     initEgg();
     bindPanel();
+    bindDialog();
+    bindViewer();
     initInput();
     resize();
     updateCamera(1);
