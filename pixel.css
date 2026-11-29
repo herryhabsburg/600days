@@ -2753,3 +2753,94 @@ button { font-family: inherit; }
   .weather-chip { top: max(56px, calc(env(safe-area-inset-top) + 48px)); font-size: 9px; padding: 2px 7px; }
   .return-dock { right: 10px; bottom: max(32px, calc(env(safe-area-inset-bottom) + 24px)); }
 }
+
+/* v18 · 照片馆 / 电影院门票 */
+.gate-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 93;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(35, 31, 58, .7);
+}
+
+.gate-card {
+  width: min(92vw, 430px);
+  padding: 20px 18px 16px;
+  border: 4px solid var(--ink);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 25px, rgba(75, 58, 58, .06) 25px 26px),
+    var(--paper);
+  box-shadow: 9px 9px 0 rgba(30, 24, 24, .4);
+}
+
+.gate-kicker {
+  margin: 0 0 8px;
+  color: var(--rose);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 4px;
+}
+
+.gate-title {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 19px;
+  letter-spacing: 1px;
+}
+
+.gate-text {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.gate-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gate-code-row { display: flex; gap: 6px; }
+
+.gate-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 2px solid var(--ink);
+  background: #FFFDF8;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+}
+
+.gate-error {
+  min-height: 18px;
+  margin: 8px 0 0;
+  color: #B4473F;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.gate-coins {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.gate-cancel {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  text-decoration: underline;
+  cursor: pointer;
+}

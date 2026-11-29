@@ -9,7 +9,7 @@
   <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
   <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <link rel="stylesheet" href="./pixel.css?v=20">
+  <link rel="stylesheet" href="./pixel.css?v=21">
 </head>
 <body>
   <div id="island-stage">
@@ -106,6 +106,25 @@
     </div>
   </div>
 
+  <div class="gate-layer" id="gate-layer" hidden>
+    <div class="gate-card">
+      <p class="gate-kicker" id="gate-kicker">照片馆 / 电影院</p>
+      <h2 class="gate-title" id="gate-title">要进去看看吗？</h2>
+      <p class="gate-text" id="gate-text">用管理密码直接进，或者花 30 枚贝壳币进去观看一次。</p>
+      <div class="gate-options">
+        <button class="pixel-btn" id="gate-code-btn" type="button">用管理密码进</button>
+        <div class="gate-code-row" id="gate-code-row" hidden>
+          <input class="gate-input" id="gate-code-input" type="password" placeholder="管理密码" autocomplete="off" />
+          <button class="pixel-btn small" id="gate-code-go" type="button">进入</button>
+        </div>
+        <button class="pixel-btn" id="gate-coins-btn" type="button">花 30 贝壳币观看一次</button>
+      </div>
+      <p class="gate-error" id="gate-error"></p>
+      <p class="gate-coins" id="gate-coins"></p>
+      <button class="gate-cancel" id="gate-cancel" type="button">先不进去</button>
+    </div>
+  </div>
+
   <div class="notice-layer" id="notice-layer" hidden>
     <div class="notice-card">
       <p class="notice-kicker">岛上公告</p>
@@ -178,7 +197,7 @@
     <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
   </noscript>
 
-  <script src="./content.js?v=24"></script>
-  <script src="./pixel.js?v=20" defer></script>
+  <script src="./content.js?v=26"></script>
+  <script src="./pixel.js?v=21" defer></script>
 </body>
 </html>

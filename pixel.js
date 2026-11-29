@@ -2819,7 +2819,7 @@
   }
 
   async function uploadOne(file, kind, purpose) {
-    var code = await ensureCode("添加东西要先对个暗号。");
+    var code = await ensureCode("添加照片/视频要输入管理密码（600days）。");
     if (!code) return null;
     try {
       var data = await uploadFile(file, kind, function (progress) {
@@ -5123,7 +5123,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen || interaction || wheelOpen) return;
+    if (state.panelOpen || interaction || wheelOpen || gateOpen) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -5608,10 +5608,115 @@
     return null;
   }
 
+  /* ------------------------------ 照片馆 / 电影院门票 ---------------------- */
+
+  var gateBuilding = null;
+  var gateOpen = false;
+
+  function gateConfig() {
+    return (C.mediaGate || { price: 30, text: "", codeBtn: "用管理密码进", coinsBtn: "花 30 贝壳币观看一次", cancel: "先不进去" });
+  }
+
+  function mediaPlaceName(building) {
+    var config = C.locations && C.locations[building.id];
+    return (config && config.name) || building.name || "这里";
+  }
+
+  async function openMediaGate(building) {
+    if (!building) return;
+    gateBuilding = building;
+    gateOpen = true;
+    var config = gateConfig();
+    var layer = byId("gate-layer");
+    if (!layer) return;
+    var kicker = byId("gate-kicker");
+    var title = byId("gate-title");
+    var text = byId("gate-text");
+    var codeBtn = byId("gate-code-btn");
+    var coinsBtn = byId("gate-coins-btn");
+    var cancel = byId("gate-cancel");
+    var row = byId("gate-code-row");
+    var input = byId("gate-code-input");
+    var error = byId("gate-error");
+    if (kicker) kicker.textContent = mediaPlaceName(building);
+    if (title) title.textContent = "要进去看看吗？";
+    if (text) text.textContent = config.text || "用管理密码直接进，或者花 30 枚贝壳币进去观看一次。";
+    if (codeBtn) codeBtn.textContent = config.codeBtn || "用管理密码进";
+    if (coinsBtn) coinsBtn.textContent = (config.coinsBtn || "花 30 贝壳币观看一次").replace("30", String(config.price || 30));
+    if (cancel) cancel.textContent = config.cancel || "先不进去";
+    if (row) row.hidden = true;
+    if (input) { input.value = ""; input.type = "password"; }
+    if (error) error.textContent = "";
+    layer.hidden = false;
+    if (!playerData) await loadPlayerData();
+    updateMediaGateCoins();
+  }
+
+  function updateMediaGateCoins() {
+    var el = byId("gate-coins");
+    if (!el) return;
+    var config = gateConfig();
+    var coins = playerData ? Number(playerData.coins || 0) : null;
+    el.textContent = coins == null
+      ? "门票 " + (config.price || 30) + " 枚贝壳币"
+      : "你现在有 " + coins + " 枚贝壳币，门票 " + (config.price || 30) + " 枚";
+  }
+
+  function closeMediaGate() {
+    var layer = byId("gate-layer");
+    if (layer) layer.hidden = true;
+    gateOpen = false;
+    gateBuilding = null;
+  }
+
+  function gateError(text) {
+    var error = byId("gate-error");
+    if (error) error.textContent = text || "";
+  }
+
+  async function mediaGateRequest(mode, code) {
+    var profile = activeProfile();
+    var building = gateBuilding;
+    if (!profile || !building) return;
+    var config = gateConfig();
+    if (!(await apiCheck())) { gateError("本地预览不能进入，部署后再试"); return; }
+    gateError("");
+    try {
+      var response = await fetch("./api/island/media-access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, place: building.id, mode: mode, code: code || "" })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "bad_code") gateError("管理密码不对");
+        else if (data && data.error === "no_coins") gateError("贝壳币不够，还差 " + Math.max(0, (data.price || config.price) - Number(data.coins || 0)) + " 枚");
+        else if (data && data.error === "join first") gateError("先上岛再进去");
+        else gateError("门没打开，再试一次");
+        return;
+      }
+      if (data.player) playerData = data.player;
+      else if (data.coins != null && playerData) playerData.coins = data.coins;
+      if (mode === "code") setCode(code);
+      var target = gateBuilding;
+      closeMediaGate();
+      if (target) {
+        spawnHearts(target.doorPx.x, target.doorPx.y - 8, 4);
+        openPanel(target.id);
+      }
+    } catch (error) {
+      gateError("门没打开，再试一次");
+    }
+  }
+
   function interact(b) {
     if (!b) return;
     var d = Math.hypot(player.x - b.doorPx.x, player.y - b.doorPx.y);
     if (d < 34) {
+      if (b.id === "studio" || b.id === "cinema") {
+        openMediaGate(b);
+        return;
+      }
       spawnHearts(b.doorPx.x, b.doorPx.y - 8, 4);
       openPanel(b.id);
     } else {
@@ -5620,7 +5725,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen) return;
+    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -5716,7 +5821,7 @@
     window.addEventListener("keydown", function (event) {
       var key = event.key;
       if (key === "Control") ctrlDown = true;
-      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen) return;
+      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -5794,6 +5899,41 @@
     bindEmoteMenu();
     initChat();
     updateChatVisibility();
+    var gateLayer = byId("gate-layer");
+    if (gateLayer) gateLayer.addEventListener("click", function (event) {
+      if (event.target === gateLayer) closeMediaGate();
+    });
+    var gateCodeBtn = byId("gate-code-btn");
+    if (gateCodeBtn) gateCodeBtn.addEventListener("click", function () {
+      var row = byId("gate-code-row");
+      if (!row) return;
+      row.hidden = !row.hidden;
+      if (!row.hidden) {
+        var input = byId("gate-code-input");
+        if (input) { input.value = ""; input.focus(); }
+      }
+    });
+    var gateCodeGo = byId("gate-code-go");
+    if (gateCodeGo) gateCodeGo.addEventListener("click", function () {
+      var input = byId("gate-code-input");
+      var value = input ? input.value.trim() : "";
+      if (!value) { gateError("先输入管理密码"); return; }
+      mediaGateRequest("code", value);
+    });
+    var gateInput = byId("gate-code-input");
+    if (gateInput) gateInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        var value = gateInput.value.trim();
+        if (!value) { gateError("先输入管理密码"); return; }
+        mediaGateRequest("code", value);
+      }
+    });
+    var gateCoinsBtn = byId("gate-coins-btn");
+    if (gateCoinsBtn) gateCoinsBtn.addEventListener("click", function () { mediaGateRequest("coins"); });
+    var gateCancel = byId("gate-cancel");
+    if (gateCancel) gateCancel.addEventListener("click", closeMediaGate);
+
     var noticeOk = byId("notice-ok");
     if (noticeOk) noticeOk.addEventListener("click", hideBlessingNotice);
     var noticeLater = byId("notice-later");
@@ -5830,7 +5970,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

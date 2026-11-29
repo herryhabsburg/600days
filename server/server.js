@@ -1395,6 +1395,43 @@ function handleIslandCoinsPost(req, res) {
   });
 }
 
+/* ------------------------------ 照片 / 视频馆门票 ------------------------- */
+
+const ISLAND_MEDIA_PRICE = 30;
+const ISLAND_MEDIA_PLACES = ["studio", "cinema"];
+
+function handleIslandMediaAccess(req, res) {
+  readBody(req, 2 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const place = String(body.place || "");
+    const mode = String(body.mode || "coins");
+    if (!character || ISLAND_MEDIA_PLACES.indexOf(place) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
+    if (!islandMembers[character]) return sendJson(res, 403, { ok: false, error: "join first" });
+    if (mode === "code") {
+      if (String(body.code || "") !== EDIT_CODE) return sendJson(res, 403, { ok: false, error: "bad_code" });
+      return sendJson(res, 200, { ok: true, mode: "code", coins: islandPlayer(character).coins, price: ISLAND_MEDIA_PRICE });
+    }
+    if (mode !== "coins") return sendJson(res, 400, { ok: false, error: "bad mode" });
+    const player = islandPlayer(character);
+    if (Number(player.coins || 0) < ISLAND_MEDIA_PRICE) {
+      return sendJson(res, 400, { ok: false, error: "no_coins", coins: player.coins, price: ISLAND_MEDIA_PRICE });
+    }
+    player.coins = Number(player.coins || 0) - ISLAND_MEDIA_PRICE;
+    islandSavePlayersSoon();
+    islandChatPush("system", "", islandNameOf(character) + " 花 " + ISLAND_MEDIA_PRICE + " 枚贝壳币" + (place === "cinema" ? "进了海边电影院" : "进了回忆照相馆"));
+    return sendJson(res, 200, {
+      ok: true,
+      mode: "coins",
+      coins: player.coins,
+      price: ISLAND_MEDIA_PRICE,
+      player: islandPlayerPayload(character)
+    });
+  });
+}
+
 /* ---------------------------- 世界聊天 / 好友 / 祝福墙 -------------------- */
 
 const ISLAND_CHAT_KEEP = 80;
@@ -1947,6 +1984,10 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/gift-item" && req.method === "POST") {
       return handleIslandGiftItem(req, res);
+    }
+
+    if (url.pathname === "/api/island/media-access" && req.method === "POST") {
+      return handleIslandMediaAccess(req, res);
     }
 
     if (url.pathname === "/api/island/weather") {
