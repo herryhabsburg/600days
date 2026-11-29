@@ -346,6 +346,18 @@ sudo systemctl status 600days-api --no-pager
 curl -s http://127.0.0.1:3001/api/health
 ```
 
+> **更省事：一键安装/修复**
+>
+> 上面的步骤也可以直接用一个脚本完成（会按当前目录生成 systemd 服务、建目录、设权限并重启）：
+>
+> ```bash
+> cd /var/www/600days
+> sudo bash deploy/install-api.sh
+> # 想换暗号：sudo EDIT_CODE=你们的暗号 bash deploy/install-api.sh
+> ```
+>
+> 脚本最后会打印 `/api/health` 的结果，出现 `{"ok":true,...}` 就说明上传服务正常了。
+
 想看日志：`sudo journalctl -u 600days-api -f`。
 
 **暗号说明**：默认 `600days`，改完 systemd 后 `sudo systemctl daemon-reload && sudo systemctl restart 600days-api`。已经输过暗号的手机/浏览器会记住旧暗号，换暗号后第一次上传会提示重新输入。想彻底关闭校验（不推荐）：`Environment=EDIT_CODE=`（空字符串）。
