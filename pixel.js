@@ -1065,7 +1065,11 @@
       applyFriendRequests(data.requests || []);
       applyNotifications(data.notifications || {});
       applyWeather(data.weather);
-      if (data.sleepSkip) showToast("大家都睡着了，天气跳到了 " + ((data.weather && data.weather.name) || "下一个"));
+      if (typeof data.sleepWakeAt === "number" && data.sleepWakeAt > 0 && data.sleepWakeAt !== lastSleepWakeAt) {
+        var shouldWake = isSleeping;
+        lastSleepWakeAt = data.sleepWakeAt;
+        if (shouldWake) playWakeUp(data.weather);
+      }
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -4301,7 +4305,7 @@
     updateWeatherChip();
     if (!changed) return;
 
-    if (previous && previous.type !== weather.type) {
+    if (previous && previous.type !== weather.type && !isSleeping) {
       showToast("天气变了：" + (weather.name || weather.type));
     }
     if (weather.frozen && player.sailing) {
@@ -5080,7 +5084,7 @@
     if (isSleeping) hintEl.hidden = true;
   }
 
-  function setSleeping(value) {
+  function setSleeping(value, silent) {
     value = !!value;
     if (value === isSleeping) return;
     isSleeping = value;
@@ -5093,12 +5097,41 @@
       hideEmoteMenu();
       hidePondMenu();
       updateSleepUi();
-      showToast("你睡着了…");
+      if (!silent) showToast("你睡着了…");
     } else {
       updateSleepUi();
-      showToast("醒了");
+      if (!silent) showToast("醒了");
     }
     syncIsland();
+  }
+
+  var wakingUp = false;
+  var lastSleepWakeAt = 0;
+
+  function playWakeUp(weather) {
+    if (wakingUp) return;
+    wakingUp = true;
+    var overlay = byId("wake-fade");
+    var text = byId("wake-fade-text");
+    if (!overlay) {
+      setSleeping(false, true);
+      wakingUp = false;
+      return;
+    }
+    if (text) text.textContent = "夜深了，大家都睡着了…";
+    overlay.hidden = false;
+    void overlay.offsetWidth;
+    overlay.classList.add("is-black");
+    setTimeout(function () {
+      setSleeping(false, true);
+      if (text) text.textContent = "天亮了 · 现在是 " + ((weather && weather.name) || "新天气");
+    }, 900);
+    setTimeout(function () { overlay.classList.remove("is-black"); }, 1900);
+    setTimeout(function () {
+      overlay.hidden = true;
+      overlay.classList.remove("is-black");
+      wakingUp = false;
+    }, 2700);
   }
 
   async function renderSleep(body) {
@@ -6275,7 +6308,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, playWakeUp: playWakeUp, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

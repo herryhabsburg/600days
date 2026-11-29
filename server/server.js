@@ -692,6 +692,7 @@ function islandPresencePayload(entry) {
 }
 
 let islandSleepSkipLock = false;
+let islandSleepWakeAt = 0;
 
 function islandMaybeSkipWeatherBySleep() {
   const now = Date.now();
@@ -705,6 +706,7 @@ function islandMaybeSkipWeatherBySleep() {
   if (active > 0 && allAsleep) {
     if (islandSleepSkipLock) return false;
     islandSleepSkipLock = true;
+    islandSleepWakeAt = Date.now();
     const next = islandPickWeather();
     islandSetWeather(next, true);
     islandChatPush("system", "", "大家都睡着了，一起跳到了：" + ISLAND_WEATHERS[next].name);
@@ -779,6 +781,7 @@ function handleIslandSync(req, res) {
       chatCursor: islandChatSeq - 1,
       weather: islandWeatherPayload(),
       sleepSkip: sleepSkip,
+      sleepWakeAt: islandSleepWakeAt,
       requests: requests,
       notifications: notifications,
       cursor: islandEventSeq - 1

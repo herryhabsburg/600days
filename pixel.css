@@ -3086,3 +3086,29 @@ button { font-family: inherit; }
 @media (max-width: 640px) {
   .sleep-bar { bottom: max(72px, calc(env(safe-area-inset-bottom) + 62px)); font-size: 9px; }
 }
+
+/* v25 · 全员睡觉后的黑屏起床动画 */
+.wake-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #08070D;
+  opacity: 0;
+  transition: opacity .75s ease;
+  pointer-events: none;
+}
+
+.wake-fade.is-black { opacity: 1; }
+
+.wake-fade-text {
+  max-width: 82vw;
+  color: #FFF9F0;
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  line-height: 2;
+  letter-spacing: 2px;
+  text-align: center;
+}
