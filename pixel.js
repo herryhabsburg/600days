@@ -449,6 +449,9 @@
     return list.filter(function (profile) {
       return profile && typeof profile.id === "string" && typeof profile.name === "string" &&
         (profile.gender === "boy" || profile.gender === "girl") && typeof profile.lookId === "string";
+    }).map(function (profile) {
+      if (typeof profile.skin !== "string") profile.skin = "";
+      return profile;
     });
   }
 
@@ -475,8 +478,8 @@
     return looks.length ? looks[0].id : "";
   }
 
-  function paintAvatarCanvas(canvasEl, gender, lookId) {
-    var set = sprites.characters ? sprites.characters[lookId] : null;
+  function paintAvatarCanvas(canvasEl, gender, lookId, skin) {
+    var set = spriteSetFor(gender, lookId, skin);
     if (!set || !canvasEl) return;
     var g = canvasEl.getContext("2d");
     g.imageSmoothingEnabled = false;
@@ -589,7 +592,7 @@
   }
 
   function drawIslander(isl, ox, oy) {
-    var set = (sprites.characters && sprites.characters[isl.profile.lookId]) || null;
+    var set = spriteSetFor(isl.profile.gender, isl.profile.lookId, isl.profile.skin);
     if (!set) return;
     var frame = isl.moving ? Math.floor(isl.step * 7) % 2 : 0;
     var sprite = set[frame];
@@ -602,13 +605,38 @@
 
   /* ------------------------------ 创建角色 -------------------------------- */
 
+  var skinSourceImage = null;
+  var skinCropMode = "center";
+
+  function updateCreatorSkinPreview() {
+    var box = byId("creator-skin-box");
+    var face = byId("creator-skin-face");
+    var body = byId("creator-skin-body");
+    var state = byId("creator-skin-state");
+    if (!box || !creatorDraft) return;
+    if (!creatorDraft.skin) { box.hidden = true; return; }
+    box.hidden = false;
+    if (state) state.textContent = creatorDraft.useSkin ? "已生成照片皮肤，正在使用" : "已生成照片皮肤，点上面的「照片皮肤」启用";
+    paintSkinFace(face, creatorDraft.skin);
+    paintSkinBody(body, creatorDraft.gender, creatorDraft.lookId, creatorDraft.skin);
+    var crops = byId("creator-skin-crops");
+    if (crops) {
+      Array.prototype.forEach.call(crops.querySelectorAll("[data-crop]"), function (button) {
+        button.classList.toggle("is-active", button.getAttribute("data-crop") === skinCropMode);
+        button.disabled = !skinSourceImage;
+      });
+    }
+  }
+
   function showCreator(editProfile) {
     var layer = byId("creator-layer");
     if (!layer) return;
     state.creatorOpen = true;
     creatorDraft = editProfile
-      ? { id: editProfile.id, gender: editProfile.gender, name: editProfile.name, lookId: editProfile.lookId }
-      : { id: null, gender: "boy", name: "", lookId: firstLookId("boy") };
+      ? { id: editProfile.id, gender: editProfile.gender, name: editProfile.name, lookId: editProfile.lookId, skin: editProfile.skin || "", useSkin: !!editProfile.skin }
+      : { id: null, gender: "boy", name: "", lookId: firstLookId("boy"), skin: "", useSkin: false };
+    skinSourceImage = null;
+    skinCropMode = "center";
     byId("creator-title").textContent = editProfile ? (C.character.editTitle || "改改你的样子") : (C.character.title || "先做一个你");
     byId("creator-sub").textContent = editProfile ? (C.character.editIntro || "") : (C.character.intro || "");
     byId("creator-name").value = creatorDraft.name;
@@ -620,6 +648,7 @@
     if (start) start.textContent = editProfile ? (C.character.save || "保存") : (C.character.start || "上岛");
     updateCreatorGender();
     renderCreatorLooks();
+    updateCreatorSkinPreview();
     layer.hidden = false;
     setTimeout(function () {
       var nameInput = byId("creator-name");
@@ -652,14 +681,23 @@
     if (!looks.some(function (look) { return look.id === creatorDraft.lookId; })) {
       creatorDraft.lookId = looks.length ? looks[0].id : "";
     }
-    container.innerHTML = looks.map(function (look) {
-      return '<button class="look-btn' + (look.id === creatorDraft.lookId ? " is-active" : "") + '" type="button" data-look="' + esc(look.id) + '">' +
+    var looksHtml = looks.map(function (look) {
+      var active = !creatorDraft.useSkin && look.id === creatorDraft.lookId;
+      return '<button class="look-btn' + (active ? " is-active" : "") + '" type="button" data-look="' + esc(look.id) + '">' +
         '<canvas width="48" height="64" data-look-preview="' + esc(look.id) + '"></canvas>' +
         '<span class="look-name">' + esc(look.name) + "</span></button>";
     }).join("");
+    if (creatorDraft.skin) {
+      looksHtml += '<button class="look-btn' + (creatorDraft.useSkin ? " is-active" : "") + '" type="button" data-custom-skin="1">' +
+        '<canvas width="48" height="64" data-skin-tile="1"></canvas>' +
+        '<span class="look-name is-photo">照片皮肤</span></button>';
+    }
+    container.innerHTML = looksHtml;
     Array.prototype.forEach.call(container.querySelectorAll("[data-look-preview]"), function (canvasEl) {
       paintAvatarCanvas(canvasEl, creatorDraft.gender, canvasEl.getAttribute("data-look-preview"));
     });
+    var skinTile = container.querySelector("[data-skin-tile]");
+    if (skinTile && creatorDraft.skin) paintAvatarCanvas(skinTile, creatorDraft.gender, creatorDraft.lookId, creatorDraft.skin);
   }
 
   function submitCreator() {
@@ -683,6 +721,7 @@
       profile.name = name;
       profile.gender = creatorDraft.gender;
       profile.lookId = creatorDraft.lookId;
+      profile.skin = creatorDraft.useSkin ? creatorDraft.skin : "";
       saveCharacters();
     } else {
       var first = characters.length === 0;
@@ -691,6 +730,7 @@
         name: name,
         gender: creatorDraft.gender,
         lookId: creatorDraft.lookId,
+        skin: creatorDraft.useSkin ? creatorDraft.skin : "",
         createdAt: Date.now()
       };
       characters.push(created);
@@ -728,6 +768,7 @@
         creatorDraft.lookId = firstLookId(creatorDraft.gender);
         updateCreatorGender();
         renderCreatorLooks();
+        updateCreatorSkinPreview();
       });
     });
     var looksContainer = byId("creator-looks");
@@ -735,7 +776,66 @@
       looksContainer.addEventListener("click", function (event) {
         var button = event.target.closest ? event.target.closest(".look-btn") : null;
         if (!button || !creatorDraft) return;
+        if (button.hasAttribute("data-custom-skin")) {
+          creatorDraft.useSkin = true;
+          renderCreatorLooks();
+          return;
+        }
         creatorDraft.lookId = button.getAttribute("data-look");
+        creatorDraft.useSkin = false;
+        renderCreatorLooks();
+      });
+    }
+    var skinUpload = byId("creator-skin-upload");
+    var skinFile = byId("creator-skin-file");
+    if (skinUpload && skinFile) {
+      skinUpload.addEventListener("click", function () { skinFile.value = ""; skinFile.click(); });
+      skinFile.addEventListener("change", function () {
+        var file = skinFile.files && skinFile.files[0];
+        if (!file) return;
+        if (!/^image\//.test(file.type || "")) { showToast("要选一张图片", true); return; }
+        var url = URL.createObjectURL(file);
+        var image = new Image();
+        image.onload = function () {
+          URL.revokeObjectURL(url);
+          skinSourceImage = image;
+          skinCropMode = "center";
+          var skin = generateSkinFromImage(image, skinCropMode);
+          if (!skin) { showToast("这张照片没读出脸，换一张试试", true); return; }
+          creatorDraft.skin = skin;
+          creatorDraft.useSkin = true;
+          updateCreatorSkinPreview();
+          renderCreatorLooks();
+        };
+        image.onerror = function () {
+          URL.revokeObjectURL(url);
+          showToast("照片读不出来，换一张试试", true);
+        };
+        image.src = url;
+      });
+    }
+    var skinCrops = byId("creator-skin-crops");
+    if (skinCrops) {
+      skinCrops.addEventListener("click", function (event) {
+        var button = event.target.closest ? event.target.closest("[data-crop]") : null;
+        if (!button || !creatorDraft || !skinSourceImage) return;
+        skinCropMode = button.getAttribute("data-crop");
+        var skin = generateSkinFromImage(skinSourceImage, skinCropMode);
+        if (!skin) return;
+        creatorDraft.skin = skin;
+        creatorDraft.useSkin = true;
+        updateCreatorSkinPreview();
+        renderCreatorLooks();
+      });
+    }
+    var skinRemove = byId("creator-skin-remove");
+    if (skinRemove) {
+      skinRemove.addEventListener("click", function () {
+        if (!creatorDraft) return;
+        creatorDraft.skin = "";
+        creatorDraft.useSkin = false;
+        skinSourceImage = null;
+        updateCreatorSkinPreview();
         renderCreatorLooks();
       });
     }
@@ -800,7 +900,7 @@
 
     Array.prototype.forEach.call(body.querySelectorAll("[data-preview]"), function (canvasEl) {
       var profile = profileById(canvasEl.getAttribute("data-preview"));
-      if (profile) paintAvatarCanvas(canvasEl, profile.gender, profile.lookId);
+      if (profile) paintAvatarCanvas(canvasEl, profile.gender, profile.lookId, profile.skin);
     });
 
     var add = byId("char-add");
@@ -905,6 +1005,7 @@
       name: entry.name,
       gender: entry.gender,
       lookId: entry.lookId,
+      skin: entry.skin || "",
       x: Number(entry.x) || 0,
       y: Number(entry.y) || 0,
       targetX: Number(entry.x) || 0,
@@ -922,6 +1023,7 @@
     remote.name = entry.name;
     remote.gender = entry.gender;
     remote.lookId = entry.lookId;
+    remote.skin = entry.skin || "";
     remote.targetX = Number(entry.x) || remote.targetX;
     remote.targetY = Number(entry.y) || remote.targetY;
     remote.facing = Number(entry.facing) < 0 ? -1 : 1;
@@ -993,11 +1095,7 @@
   }
 
   function drawRemote(remote, ox, oy) {
-    var set = (sprites.characters && sprites.characters[remote.lookId]) || null;
-    if (!set) {
-      var keys = sprites.characters ? Object.keys(sprites.characters) : [];
-      set = keys.length ? sprites.characters[keys[0]] : null;
-    }
+    var set = spriteSetFor(remote.gender, remote.lookId, remote.skin);
     if (!set) return;
     var frame = remote.walking ? Math.floor(remote.step * 7) % 2 : 0;
     var sprite = set[frame];
@@ -1031,6 +1129,7 @@
       name: String(profile.name || "").slice(0, 12),
       gender: profile.gender,
       lookId: profile.lookId,
+      skin: profile.skin || "",
       x: Math.round(player.x),
       y: Math.round(player.y),
       facing: player.facing,
@@ -1670,14 +1769,197 @@
     ], { S: "#F2C9A8" });
   }
 
-  function avatarSprite(frame) {
-    var profile = activeProfile ? activeProfile() : null;
-    var lookId = profile ? profile.lookId : null;
-    var set = lookId && sprites.characters ? sprites.characters[lookId] : null;
+  /* ------------------------------ 照片皮肤 -------------------------------- */
+
+  var customSpriteCache = {};
+
+  function hex12ToColor(code) {
+    if (!/^[0-9a-fA-F]{3}$/.test(code)) return "#E8C6C9";
+    return "#" + code.split("").map(function (ch) {
+      return (parseInt(ch, 16) * 17).toString(16).padStart(2, "0");
+    }).join("");
+  }
+
+  function parseCustomSkin(skin) {
+    if (typeof skin !== "string" || !skin || skin.length > 512) return null;
+    var parts = skin.split("|");
+    if (parts.length !== 8 || parts[0] !== "v1") return null;
+    for (var i = 1; i < 7; i++) {
+      if (!/^[0-9a-fA-F]{6}$/.test(parts[i])) return null;
+    }
+    if (!/^[0-9a-fA-F]{144}$/.test(parts[7])) return null;
+    var face = [];
+    for (var p = 0; p < 48; p++) face.push(hex12ToColor(parts[7].substr(p * 3, 3)));
+    return {
+      hair: "#" + parts[1].toLowerCase(),
+      skin: "#" + parts[2].toLowerCase(),
+      cloth: "#" + parts[3].toLowerCase(),
+      clothDark: "#" + parts[4].toLowerCase(),
+      pants: "#" + parts[5].toLowerCase(),
+      boots: "#" + parts[6].toLowerCase(),
+      face: face
+    };
+  }
+
+  function buildCustomSkinSprite(gender, frame, data) {
+    var rows = gender === "girl"
+      ? (frame ? GIRL_ROWS_B : GIRL_ROWS_A)
+      : (frame ? BOY_ROWS_B : BOY_ROWS_A);
+    var palette = {
+      H: data.hair,
+      S: data.skin,
+      E: PAL.ink2,
+      C: data.cloth,
+      D: data.clothDark,
+      P: data.pants,
+      B: data.boots
+    };
+    var canvas = makeSprite(rows, palette);
+    var g = canvas.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    for (var fy = 0; fy < 6; fy++) {
+      for (var fx = 0; fx < 8; fx++) {
+        var tx = 2 + fx;
+        var ty = 1 + fy;
+        var row = rows[ty] || "";
+        if (row.charAt(tx) === "." || row.charAt(tx) === "") continue;
+        g.fillStyle = data.face[fy * 8 + fx];
+        g.fillRect(tx, ty, 1, 1);
+      }
+    }
+    return canvas;
+  }
+
+  function spriteSetFor(gender, lookId, skin) {
+    var data = parseCustomSkin(skin);
+    if (data) {
+      var key = (gender === "girl" ? "girl" : "boy") + "|" + skin;
+      if (!customSpriteCache[key]) {
+        customSpriteCache[key] = [
+          buildCustomSkinSprite(gender, 0, data),
+          buildCustomSkinSprite(gender, 1, data)
+        ];
+      }
+      return customSpriteCache[key];
+    }
+    var set = sprites.characters ? sprites.characters[lookId] : null;
     if (!set) {
       var keys = sprites.characters ? Object.keys(sprites.characters) : [];
       set = keys.length ? sprites.characters[keys[0]] : null;
     }
+    return set;
+  }
+
+  function skinHexPart(r, g, b) {
+    return [r, g, b].map(function (v) {
+      v = Math.max(0, Math.min(255, Math.round(v)));
+      return v.toString(16).padStart(2, "0");
+    }).join("");
+  }
+
+  function shadeSkinColor(rgb, factor) {
+    return {
+      r: Math.round(rgb.r * factor),
+      g: Math.round(rgb.g * factor),
+      b: Math.round(rgb.b * factor)
+    };
+  }
+
+  function generateSkinFromImage(img, cropMode) {
+    var width = img.naturalWidth || img.width;
+    var height = img.naturalHeight || img.height;
+    if (!width || !height) return "";
+    var side = Math.min(width, height) * 0.72;
+    var cx;
+    if (cropMode === "left") cx = width * 0.02;
+    else if (cropMode === "right") cx = width - side - width * 0.02;
+    else cx = (width - side) / 2;
+    cx = Math.max(0, Math.min(width - side, cx));
+    var cy = Math.max(0, height * 0.06);
+    if (cy + side > height) cy = Math.max(0, height - side);
+
+    var faceCanvas = document.createElement("canvas");
+    faceCanvas.width = 8;
+    faceCanvas.height = 6;
+    var fg = faceCanvas.getContext("2d");
+    fg.imageSmoothingEnabled = true;
+    fg.drawImage(img, cx, cy, side, side * 0.75, 0, 0, 8, 6);
+    var faceData = fg.getImageData(0, 0, 8, 6).data;
+    var faceHex = "";
+    for (var i = 0; i < faceData.length; i += 4) {
+      faceHex += [faceData[i], faceData[i + 1], faceData[i + 2]].map(function (v) {
+        return Math.floor(v / 16).toString(16);
+      }).join("");
+    }
+
+    var work = document.createElement("canvas");
+    work.width = 32;
+    work.height = 24;
+    var wg = work.getContext("2d");
+    wg.imageSmoothingEnabled = true;
+    wg.drawImage(img, 0, 0, 32, 24);
+    var wd = wg.getImageData(0, 0, 32, 24).data;
+
+    function avgRect(x0, y0, x1, y1) {
+      var r = 0, g = 0, b = 0, count = 0;
+      var sx = Math.floor(x0 * 32), ex = Math.max(sx + 1, Math.floor(x1 * 32));
+      var sy = Math.floor(y0 * 24), ey = Math.max(sy + 1, Math.floor(y1 * 24));
+      for (var yy = sy; yy < ey; yy++) {
+        for (var xx = sx; xx < ex; xx++) {
+          var idx = (yy * 32 + xx) * 4;
+          r += wd[idx]; g += wd[idx + 1]; b += wd[idx + 2]; count++;
+        }
+      }
+      if (!count) return { r: 240, g: 210, b: 180 };
+      return { r: r / count, g: g / count, b: b / count };
+    }
+
+    var hair = avgRect(0.28, 0.01, 0.72, 0.14);
+    var skin = avgRect(0.38, 0.32, 0.62, 0.52);
+    var cloth = avgRect(0.20, 0.78, 0.80, 0.98);
+    if (!cloth || (cloth.r + cloth.g + cloth.b < 90)) cloth = { r: 120, g: 130, b: 160 };
+    if (Math.abs(cloth.r - skin.r) + Math.abs(cloth.g - skin.g) + Math.abs(cloth.b - skin.b) < 40) {
+      cloth = { r: Math.max(50, cloth.r * 0.6), g: Math.max(60, cloth.g * 0.7), b: Math.min(220, cloth.b * 0.8 + 30) };
+    }
+    var clothDark = shadeSkinColor(cloth, 0.78);
+    var pants = shadeSkinColor(cloth, 0.58);
+    var boots = shadeSkinColor(cloth, 0.4);
+    return "v1|" + skinHexPart(hair.r, hair.g, hair.b) + "|" + skinHexPart(skin.r, skin.g, skin.b) + "|" +
+      skinHexPart(cloth.r, cloth.g, cloth.b) + "|" + skinHexPart(clothDark.r, clothDark.g, clothDark.b) + "|" +
+      skinHexPart(pants.r, pants.g, pants.b) + "|" + skinHexPart(boots.r, boots.g, boots.b) + "|" + faceHex;
+  }
+
+  function paintSkinFace(canvasEl, skin) {
+    var data = parseCustomSkin(skin);
+    if (!data || !canvasEl) return;
+    var g = canvasEl.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    var scale = Math.max(1, Math.floor(Math.min(canvasEl.width / 8, canvasEl.height / 6)));
+    var ox = Math.floor((canvasEl.width - 8 * scale) / 2);
+    var oy = Math.floor((canvasEl.height - 6 * scale) / 2);
+    data.face.forEach(function (color, index) {
+      g.fillStyle = color;
+      g.fillRect(ox + (index % 8) * scale, oy + Math.floor(index / 8) * scale, scale, scale);
+    });
+  }
+
+  function paintSkinBody(canvasEl, gender, lookId, skin) {
+    var set = spriteSetFor(gender, lookId, skin);
+    if (!set || !canvasEl) return;
+    var g = canvasEl.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    var sprite = set[0];
+    var scale = Math.max(1, Math.floor(Math.min(canvasEl.width / sprite.width, canvasEl.height / sprite.height)));
+    var w = sprite.width * scale, h = sprite.height * scale;
+    g.drawImage(sprite, Math.floor((canvasEl.width - w) / 2), Math.floor((canvasEl.height - h) / 2), w, h);
+  }
+
+  function avatarSprite(frame) {
+    var profile = activeProfile ? activeProfile() : null;
+    if (!profile) return null;
+    var set = spriteSetFor(profile.gender, profile.lookId, profile.skin);
     return set ? set[frame % 2] : null;
   }
 
@@ -3909,7 +4191,7 @@
 
     list.forEach(function (item) {
       var canvasEl = body.querySelector('[data-bless-preview="' + item.character + '"]');
-      if (canvasEl) paintAvatarCanvas(canvasEl, item.gender, item.lookId);
+      if (canvasEl) paintAvatarCanvas(canvasEl, item.gender, item.lookId, item.skin);
     });
 
     var save = byId("bless-save");
@@ -4011,11 +4293,11 @@
 
     requests.forEach(function (request) {
       var canvasEl = body.querySelector('[data-req-preview="' + request.id + '"]');
-      if (canvasEl) paintAvatarCanvas(canvasEl, request.gender, request.lookId);
+      if (canvasEl) paintAvatarCanvas(canvasEl, request.gender, request.lookId, request.skin);
     });
     friends.forEach(function (friend) {
       var canvasEl = body.querySelector('[data-friend-preview="' + friend.id + '"]');
-      if (canvasEl) paintAvatarCanvas(canvasEl, friend.gender, friend.lookId);
+      if (canvasEl) paintAvatarCanvas(canvasEl, friend.gender, friend.lookId, friend.skin);
     });
     function respond(request, accept) {
       fetch("./api/island/friend/respond", {
@@ -4177,7 +4459,7 @@
 
     Array.prototype.forEach.call(body.querySelectorAll("[data-member-preview]"), function (canvasEl) {
       var member = members.filter(function (item) { return item.id === canvasEl.getAttribute("data-member-preview"); })[0];
-      if (member) paintAvatarCanvas(canvasEl, member.gender, member.lookId);
+      if (member) paintAvatarCanvas(canvasEl, member.gender, member.lookId, member.skin);
     });
     var refresh = byId("members-refresh");
     if (refresh) refresh.addEventListener("click", function () { renderMembers(body); });
@@ -4992,7 +5274,7 @@
       '<p class="profile-coins">贝壳币 ' + Math.round(player.coins || 0) + "</p>" + bagGrid + "</div>" +
       "</div>";
 
-    paintAvatarCanvas(byId("profile-avatar"), member.gender, member.lookId);
+    paintAvatarCanvas(byId("profile-avatar"), member.gender, member.lookId, member.skin);
 
     var target = remote || { id: member.id, name: member.name };
 
@@ -6305,7 +6587,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, playWakeUp: playWakeUp, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, playWakeUp: playWakeUp, generateSkinFromImage: generateSkinFromImage, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

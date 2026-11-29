@@ -3112,3 +3112,101 @@ button { font-family: inherit; }
   letter-spacing: 2px;
   text-align: center;
 }
+
+/* v27 · 照片自定义皮肤 */
+.creator-skin {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 2px dashed rgba(75, 58, 58, .22);
+}
+
+.creator-skin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.creator-skin-title {
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.creator-skin-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  padding: 9px;
+  border: 2px solid rgba(75, 58, 58, .3);
+  background: var(--cream);
+}
+
+.creator-skin-face {
+  width: 96px;
+  height: 72px;
+  image-rendering: pixelated;
+  border: 2px solid rgba(75, 58, 58, .3);
+  background: #FFF9F0;
+}
+
+.creator-skin-body {
+  width: 48px;
+  height: 64px;
+  image-rendering: pixelated;
+  background: rgba(255, 249, 240, .6);
+}
+
+.creator-skin-info { flex: 1 1 160px; min-width: 150px; }
+
+.creator-skin-state {
+  margin: 0 0 7px;
+  color: var(--rose);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 1.7;
+  letter-spacing: 1px;
+}
+
+.creator-skin-crops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.creator-skin-crops button {
+  border: 2px solid var(--ink);
+  background: #FFFDF8;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.creator-skin-crops button.is-active { background: #CFE6C4; }
+.creator-skin-crops button:disabled { opacity: .45; cursor: default; }
+
+.creator-skin-remove {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.creator-skin-note {
+  margin: 7px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 1.7;
+}
+
+.look-btn .look-name.is-photo { color: var(--rose); }

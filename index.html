@@ -9,7 +9,7 @@
   <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
   <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <link rel="stylesheet" href="./pixel.css?v=27">
+  <link rel="stylesheet" href="./pixel.css?v=28">
 </head>
 <body>
   <div id="island-stage">
@@ -181,6 +181,27 @@
       </label>
       <p class="creator-look-title">形象</p>
       <div class="creator-looks" id="creator-looks"></div>
+      <div class="creator-skin">
+        <div class="creator-skin-head">
+          <span class="creator-skin-title">照片皮肤</span>
+          <button class="pixel-btn small" id="creator-skin-upload" type="button">上传照片生成</button>
+        </div>
+        <input class="creator-skin-file" id="creator-skin-file" type="file" accept="image/*" hidden>
+        <div class="creator-skin-box" id="creator-skin-box" hidden>
+          <canvas class="creator-skin-face" id="creator-skin-face" width="96" height="72"></canvas>
+          <canvas class="creator-skin-body" id="creator-skin-body" width="48" height="64"></canvas>
+          <div class="creator-skin-info">
+            <p class="creator-skin-state" id="creator-skin-state">已根据照片生成</p>
+            <div class="creator-skin-crops" id="creator-skin-crops">
+              <button type="button" data-crop="left">取左边</button>
+              <button type="button" data-crop="center">取中间</button>
+              <button type="button" data-crop="right">取右边</button>
+            </div>
+            <button class="creator-skin-remove" id="creator-skin-remove" type="button">不用照片皮肤</button>
+          </div>
+        </div>
+        <p class="creator-skin-note">从照片里提取颜色和脸部像素，生成 12×16 的像素皮肤；原图不会上传。</p>
+      </div>
       <p class="creator-error" id="creator-error"></p>
       <div class="creator-actions">
         <button class="pixel-btn" id="creator-cancel" type="button" hidden>先不弄</button>
@@ -226,7 +247,7 @@
     <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
   </noscript>
 
-  <script src="./content.js?v=31"></script>
-  <script src="./pixel.js?v=31" defer></script>
+  <script src="./content.js?v=33"></script>
+  <script src="./pixel.js?v=32" defer></script>
 </body>
 </html>

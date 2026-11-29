@@ -23,13 +23,17 @@ window.ISLAND_CONTENT = {
         { id: "boy-blue", name: "蓝衫", hair: "#4B3A3A", skin: "#F2C9A8", cloth: "#7A94AC", clothDark: "#5F7B95", pants: "#6B6B7A", boots: "#3A2C2C" },
         { id: "boy-green", name: "绿衣", hair: "#3A2C2C", skin: "#F2C9A8", cloth: "#8FAE7E", clothDark: "#6E8F5E", pants: "#5E5560", boots: "#3A2C2C" },
         { id: "boy-yellow", name: "黄帽", hair: "#4B3A3A", skin: "#EEC39F", cloth: "#E8CE8F", clothDark: "#C9A968", pants: "#6B6B7A", boots: "#4B3A3A" },
-        { id: "boy-white", name: "白T", hair: "#2F2A2A", skin: "#F6D3B3", cloth: "#F2EDE4", clothDark: "#D8CFC0", pants: "#7A94AC", boots: "#4B3A3A" }
+        { id: "boy-white", name: "白T", hair: "#2F2A2A", skin: "#F6D3B3", cloth: "#F2EDE4", clothDark: "#D8CFC0", pants: "#7A94AC", boots: "#4B3A3A" },
+        { id: "boy-black", name: "黑衫", hair: "#2B2530", skin: "#EEC39F", cloth: "#4A4652", clothDark: "#35313D", pants: "#5E5560", boots: "#211D21" },
+        { id: "boy-red", name: "红夹克", hair: "#6B4B3E", skin: "#F2C9A8", cloth: "#C96B63", clothDark: "#A4524B", pants: "#5E5560", boots: "#3A2C2C" }
       ],
       girl: [
         { id: "girl-pink", name: "粉裙", hair: "#6B4B3E", skin: "#F6D3B3", cloth: "#E8C6C9", clothDark: "#C98D94", pants: "#6B6B7A", boots: "#A96F75" },
         { id: "girl-white", name: "白裙", hair: "#4B3A3A", skin: "#F2C9A8", cloth: "#F6EFE6", clothDark: "#E3D6C4", pants: "#B7A99A", boots: "#6B4B3E" },
         { id: "girl-blue", name: "蓝裙", hair: "#3A2C2C", skin: "#F6D3B3", cloth: "#A8C3D8", clothDark: "#7FA0BC", pants: "#6B6B7A", boots: "#5F7B95" },
-        { id: "girl-yellow", name: "黄裙", hair: "#7A5636", skin: "#EEC39F", cloth: "#EFDCA8", clothDark: "#D4BC7E", pants: "#8A6B55", boots: "#A96F75" }
+        { id: "girl-yellow", name: "黄裙", hair: "#7A5636", skin: "#EEC39F", cloth: "#EFDCA8", clothDark: "#D4BC7E", pants: "#8A6B55", boots: "#A96F75" },
+        { id: "girl-purple", name: "紫裙", hair: "#4B3A4A", skin: "#F2C9A8", cloth: "#BDA8D8", clothDark: "#9A82BC", pants: "#6B6B7A", boots: "#7A5F95" },
+        { id: "girl-mint", name: "薄荷", hair: "#3A4B3A", skin: "#F6D3B3", cloth: "#B7DCC8", clothDark: "#8EB8A4", pants: "#7A9A8A", boots: "#4B6B5F" }
       ]
     }
   },
@@ -131,6 +135,7 @@ window.ISLAND_CONTENT = {
 
   help: [
     "第一次上岛先做一个自己：选性别、填名字、挑形象",
+    "角色可以上传照片生成像素皮肤；照片只在本机处理，不上传服务器",
     "点地面走路；在岛上只能走陆地",
     "出海要走到码头那条船旁边，选「出海」；想上岛要开回那里选「上岛」",
     "点房子 / 按 E：进屋；右上角「角色」可以换人走",

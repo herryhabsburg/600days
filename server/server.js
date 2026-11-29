@@ -645,9 +645,10 @@ function islandRemember(entry) {
     name: entry.name,
     gender: entry.gender,
     lookId: entry.lookId,
+    skin: entry.skin || "",
     lastSeen: Date.now()
   };
-  if (!old || old.name !== entry.name || old.lookId !== entry.lookId || Date.now() - old.lastSeen > 30000) {
+  if (!old || old.name !== entry.name || old.lookId !== entry.lookId || old.skin !== (entry.skin || "") || Date.now() - old.lastSeen > 30000) {
     islandSaveMembersSoon();
   }
 }
@@ -687,7 +688,8 @@ function islandPresencePayload(entry) {
     facing: entry.facing < 0 ? -1 : 1,
     walking: entry.walking ? 1 : 0,
     sailing: entry.sailing ? 1 : 0,
-    sleeping: entry.sleeping ? 1 : 0
+    sleeping: entry.sleeping ? 1 : 0,
+    skin: entry.skin || ""
   };
 }
 
@@ -737,6 +739,7 @@ function handleIslandSync(req, res) {
       name: name,
       gender: gender,
       lookId: lookId,
+      skin: typeof body.skin === "string" ? body.skin.slice(0, 512) : "",
       x: islandNumber(body.x, 0),
       y: islandNumber(body.y, 0),
       facing: Number(body.facing) < 0 ? -1 : 1,
@@ -843,6 +846,7 @@ function islandMemberList() {
       name: member.name,
       gender: member.gender,
       lookId: member.lookId,
+      skin: member.skin || "",
       status: online ? online.status : "offline",
       lastSeen: member.lastSeen
     });
@@ -1552,6 +1556,7 @@ function islandFriendList(character) {
       name: member.name,
       gender: member.gender,
       lookId: member.lookId,
+      skin: member.skin || "",
       favor: pair.favor || 0,
       status: islandOnlineStatus(otherId),
       lastMessage: last ? last.text : "",
@@ -1582,6 +1587,7 @@ function islandIncomingRequests(character) {
       name: member.name,
       gender: member.gender,
       lookId: member.lookId,
+      skin: member.skin || "",
       at: pair.requestAt || 0
     });
   });
@@ -1635,6 +1641,7 @@ function handleIslandProfile(res, url) {
       name: member.name,
       gender: member.gender,
       lookId: member.lookId,
+      skin: member.skin || "",
       status: islandOnlineStatus(character)
     },
     player: islandPlayerPayload(character),
@@ -1870,6 +1877,7 @@ function handleIslandBlessingsPost(req, res) {
       name: member.name,
       gender: member.gender,
       lookId: member.lookId,
+      skin: member.skin || "",
       text: text,
       at: Date.now()
     });
