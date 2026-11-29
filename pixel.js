@@ -2343,6 +2343,10 @@
 
   function openBuilding(b) {
     if (!b || state.panelOpen) return;
+    if (b.id === "studio" || b.id === "cinema") {
+      openMediaGate(b);
+      return;
+    }
     openPanel(b.id);
   }
 
