@@ -803,28 +803,108 @@ const ISLAND_ITEMS = {
   crab: { name: "螃蟹", food: 7, color: "#D08A6A" },
   starfish: { name: "海星", food: 0, color: "#E8A0B0" },
   pearl: { name: "珍珠", food: 0, color: "#F2EDE4" },
-  bottle: { name: "旧瓶子", food: 0, color: "#A8C3D8" }
+  bottle: { name: "旧瓶子", food: 0, color: "#A8C3D8" },
+  dogfood: { name: "狗粮", food: 8, color: "#B98A63" },
+  bouquet: { name: "花束", food: 0, color: "#E8A0B0" }
 };
+
+const ISLAND_SHOP = {
+  fish_small: { buy: 10, sell: 4 },
+  fish_big: { buy: 18, sell: 8 },
+  kelp: { buy: 6, sell: 2 },
+  crab: { buy: 14, sell: 6 },
+  starfish: { buy: 24, sell: 10 },
+  pearl: { buy: 45, sell: 22 },
+  bottle: { buy: 0, sell: 1 },
+  dogfood: { buy: 12, sell: 3 },
+  bouquet: { buy: 30, sell: 10 }
+};
+
+const ISLAND_GIFT_COINS = 5;
 
 const ISLAND_PET_IDS = ["doudou", "meimei", "huahua"];
 const ISLAND_PET_NAMES = { doudou: "豆豆", meimei: "妹妹", huahua: "花花" };
-const ISLAND_PET_MESSAGES = {
+const ISLAND_PET_LINES = {
   doudou: {
-    pet: "豆豆扑过来，把头塞进你手心里。",
-    feed: "豆豆三两下就吃完了，还舔了舔碗。",
-    play: "豆豆追着自己的尾巴转了三圈。"
+    pet: [
+      "豆豆扑过来，把头塞进你手心里。",
+      "豆豆绕着你蹦了两圈，尾巴快摇成风车了。",
+      "豆豆一屁股坐在你脚边，仰着头等你摸。",
+      "豆豆把爪子搭在你膝盖上，眼睛亮亮的。",
+      "豆豆蹭了蹭你的手心，赖着不肯走。"
+    ],
+    feed: [
+      "豆豆三两下就吃完了，还舔了舔碗。",
+      "豆豆边吃边摇尾巴，碗都快被它拱翻了。",
+      "豆豆吃完还眼巴巴看着你，像没吃够。",
+      "豆豆把最后一粒也舔干净，抬头冲你笑。"
+    ],
+    play: [
+      "豆豆追着自己的尾巴转了三圈。",
+      "豆豆叼来一根小树枝，放在你脚边要你扔。",
+      "豆豆在草地上打了个滚，又蹦起来蹭你。",
+      "豆豆假装咬你的鞋，其实一点力气都没用。"
+    ]
   },
   meimei: {
-    pet: "妹妹安静地让你摸头，眼睛眯了起来。",
-    feed: "妹妹慢慢吃完，轻轻舔了舔你的手。",
-    play: "妹妹看了你一眼，没动，但尾巴摇了一下。"
+    pet: [
+      "妹妹安静地让你摸头，眼睛眯了起来。",
+      "妹妹把头轻轻靠在你手心里，慢慢摇了摇尾巴。",
+      "妹妹看了你一会儿，往前挪了半步，让你摸得更顺手。",
+      "妹妹很乖地坐着，耳朵随着你的手动了动。"
+    ],
+    feed: [
+      "妹妹慢慢吃完，轻轻舔了舔你的手。",
+      "妹妹吃得很斯文，吃完还抬头看了看你。",
+      "妹妹把碗里的吃得干干净净，才趴下来。"
+    ],
+    play: [
+      "妹妹看了你一眼，没动，但尾巴摇了一下。",
+      "妹妹慢吞吞地翻了个身，把肚皮朝向你。",
+      "妹妹陪着你坐了一会儿，头一点一点快睡着了。"
+    ]
   },
   huahua: {
-    pet: "花花扭来扭去，勉强让你摸了一下。",
-    feed: "花花叼起吃的就跑，绕了一圈又回来了。",
-    play: "花花叼着你的鞋带就跑了，根本不听话。"
+    pet: [
+      "花花扭来扭去，勉强让你摸了一下。",
+      "花花用头顶开你的手，又绕回来闻了闻。",
+      "花花安静不到两秒，就跑去追蝴蝶了。",
+      "花花突然翻过身，把肚皮露给你，又立刻翻身跑掉。"
+    ],
+    petBad: [
+      "花花不太想被摸，扭头躲开了。",
+      "花花假装咬了你一口，扭头就跑。",
+      "花花翻了个白眼，甩着尾巴走开了。"
+    ],
+    feed: [
+      "花花叼起吃的就跑，绕了一圈又回来了。",
+      "花花吃得满脸都是，还来蹭你的裤腿。",
+      "花花一边吃一边东张西望，像怕被谁抢走。",
+      "花花吃完舔了舔嘴，又盯上了你的口袋。"
+    ],
+    play: [
+      "花花叼着你的鞋带就跑了，根本不听话。",
+      "花花追着自己的影子横冲直撞，撞到了树上。",
+      "花花突然加速冲出去，又假装没事地跑回来。",
+      "花花抢走了树枝，围着你转圈挑衅。"
+    ],
+    playBad: [
+      "花花不领情，扭头跑了。",
+      "花花把树枝抢走，躲到树后不理你。",
+      "花花玩到一半突然没兴趣，自己走了。"
+    ]
   }
 };
+
+const ISLAND_PET_COOLDOWN = { pet: 8000, play: 8000, feed: 1800 };
+
+function islandPickLine(petId, action, bad) {
+  const set = ISLAND_PET_LINES[petId] || {};
+  let lines = set[action] || [];
+  if (bad && set[action + "Bad"]) lines = set[action + "Bad"];
+  if (!lines.length) return "汪。";
+  return lines[Math.floor(Math.random() * lines.length)];
+}
 
 let islandPlayers = {};
 let islandPlayersTimer = null;
@@ -849,7 +929,7 @@ function islandSavePlayersSoon() {
 function islandPlayer(characterId) {
   let player = islandPlayers[characterId];
   if (!player || typeof player !== "object") {
-    player = { pets: {}, bag: {}, last: {} };
+    player = { pets: {}, bag: {}, last: {}, coins: 20 };
     ISLAND_PET_IDS.forEach(function (id) {
       player.pets[id] = { affection: 20 };
     });
@@ -860,6 +940,8 @@ function islandPlayer(characterId) {
     player.pets[id].affection = Math.max(0, Math.min(100, Number(player.pets[id].affection) || 0));
   });
   if (!player.bag || typeof player.bag !== "object") player.bag = {};
+  if (!Number.isFinite(Number(player.coins))) player.coins = 20;
+  player.coins = Math.max(0, Math.floor(Number(player.coins)));
   if (!player.last || typeof player.last !== "object") player.last = {};
   return player;
 }
@@ -876,7 +958,7 @@ function islandBagList(player) {
 
 function islandPlayerPayload(characterId) {
   const player = islandPlayer(characterId);
-  return { character: characterId, pets: player.pets, bag: islandBagList(player) };
+  return { character: characterId, pets: player.pets, bag: islandBagList(player), coins: player.coins };
 }
 
 function islandPickFood(player) {
@@ -916,6 +998,13 @@ function handleIslandPet(req, res) {
     }
     const player = islandPlayer(character);
     const pet = player.pets[petId];
+    const cooldownKey = "pet:" + petId + ":" + action;
+    const now = Date.now();
+    const lastAt = Number(player.last[cooldownKey] || 0);
+    const cooldown = ISLAND_PET_COOLDOWN[action] || 0;
+    if (cooldown && now - lastAt < cooldown) {
+      return sendJson(res, 429, { ok: false, error: "cooldown", wait: cooldown - (now - lastAt) });
+    }
     let delta = 0;
     let message = "";
 
@@ -925,24 +1014,26 @@ function handleIslandPet(req, res) {
       player.bag[food.id] = player.bag[food.id] - 1;
       if (player.bag[food.id] <= 0) delete player.bag[food.id];
       delta = islandFeedBonus(petId, food.food);
-      message = "喂了一份" + food.name + "。" + (ISLAND_PET_MESSAGES[petId] || {}).feed;
+      message = "喂了一份" + food.name + "。" + islandPickLine(petId, "feed", false);
     } else if (action === "pet") {
       delta = petId === "doudou" ? 5 : (petId === "meimei" ? 4 : 3);
-      if (petId === "huahua" && Math.random() < 0.25) delta = -2;
-      message = delta < 0 ? "花花不太想被摸，扭头躲开了。" : (ISLAND_PET_MESSAGES[petId] || {}).pet;
+      let bad = false;
+      if (petId === "huahua" && Math.random() < 0.25) { delta = -2; bad = true; }
+      message = islandPickLine(petId, "pet", bad);
     } else {
       if (petId === "huahua") {
-        if (Math.random() < 0.4) { delta = -3; message = "花花不领情，扭头跑了。"; }
-        else { delta = 4; message = (ISLAND_PET_MESSAGES.huahua || {}).play; }
+        if (Math.random() < 0.4) { delta = -3; message = islandPickLine("huahua", "play", true); }
+        else { delta = 4; message = islandPickLine("huahua", "play", false); }
       } else if (petId === "doudou") {
         delta = 3;
-        message = (ISLAND_PET_MESSAGES.doudou || {}).play;
+        message = islandPickLine("doudou", "play", false);
       } else {
         delta = 2;
-        message = (ISLAND_PET_MESSAGES.meimei || {}).play;
+        message = islandPickLine("meimei", "play", false);
       }
     }
 
+    player.last[cooldownKey] = now;
     pet.affection = Math.max(0, Math.min(100, pet.affection + delta));
     if (action === "feed") {
       islandChatPush("system", "", islandNameOf(character) + " 喂了 " + (ISLAND_PET_NAMES[petId] || "小狗") + " 一份吃的");
@@ -959,33 +1050,46 @@ function handleIslandPet(req, res) {
   });
 }
 
+const ISLAND_LOOT = {
+  fish: [
+    { id: "fish_small", weight: 34 },
+    { id: "fish_big", weight: 13 },
+    { id: "kelp", weight: 12 },
+    { id: "crab", weight: 8 },
+    { id: "bottle", weight: 9 },
+    { id: "nothing", weight: 24 }
+  ],
+  net: [
+    { id: "crab", weight: 22 },
+    { id: "fish_small", weight: 12 },
+    { id: "starfish", weight: 15 },
+    { id: "kelp", weight: 8 },
+    { id: "pearl", weight: 6 },
+    { id: "bottle", weight: 8 },
+    { id: "nothing", weight: 29 }
+  ]
+};
+
+const ISLAND_GATHER_COOLDOWN = { fish: 6500, net: 13000 };
+
+function islandLootSegments(kind) {
+  return (ISLAND_LOOT[kind] || ISLAND_LOOT.fish).map(function (row) {
+    if (row.id === "nothing") return { id: "nothing", name: "空手", color: "#9A8C7E", weight: row.weight };
+    const item = ISLAND_ITEMS[row.id];
+    return { id: row.id, name: item ? item.name : row.id, color: item ? item.color : "#E8C6C9", weight: row.weight };
+  });
+}
+
 function islandPickLoot(kind) {
-  const tables = {
-    fish: [
-      ["fish_small", 46],
-      ["fish_big", 18],
-      ["kelp", 16],
-      ["bottle", 10],
-      ["crab", 10]
-    ],
-    net: [
-      ["crab", 30],
-      ["fish_small", 18],
-      ["starfish", 22],
-      ["kelp", 12],
-      ["pearl", 8],
-      ["bottle", 10]
-    ]
-  };
-  const table = tables[kind] || tables.fish;
+  const table = ISLAND_LOOT[kind] || ISLAND_LOOT.fish;
   let total = 0;
-  table.forEach(function (row) { total += row[1]; });
+  table.forEach(function (row) { total += row.weight; });
   let roll = Math.random() * total;
   for (let i = 0; i < table.length; i++) {
-    roll -= table[i][1];
-    if (roll <= 0) return table[i][0];
+    roll -= table[i].weight;
+    if (roll <= 0) return table[i].id;
   }
-  return table[0][0];
+  return table[table.length - 1].id;
 }
 
 function handleIslandGather(req, res) {
@@ -998,21 +1102,91 @@ function handleIslandGather(req, res) {
     if (!character || ["fish", "net"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
     const player = islandPlayer(character);
     const now = Date.now();
-    const cooldown = action === "fish" ? 2600 : 7000;
+    const cooldown = ISLAND_GATHER_COOLDOWN[action] || 6000;
     const last = Number(player.last[action] || 0);
     if (now - last < cooldown) {
       return sendJson(res, 429, { ok: false, error: "cooldown", wait: cooldown - (now - last) });
     }
     player.last[action] = now;
     const itemId = islandPickLoot(action);
-    player.bag[itemId] = (player.bag[itemId] || 0) + 1;
+    let item = null;
+    if (itemId !== "nothing") {
+      player.bag[itemId] = (player.bag[itemId] || 0) + 1;
+      item = { id: itemId, name: ISLAND_ITEMS[itemId].name, count: player.bag[itemId], food: ISLAND_ITEMS[itemId].food };
+      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 钓到了 " : " 捕到了 ") + item.name);
+    } else {
+      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 这次什么都没钓到" : " 这次什么都没捕到"));
+    }
     islandSavePlayersSoon();
-    const item = ISLAND_ITEMS[itemId];
-    islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 钓到了" : " 捕到了") + " " + item.name);
     return sendJson(res, 200, {
       ok: true,
       action: action,
-      item: { id: itemId, name: item.name, count: player.bag[itemId], food: item.food },
+      item: item,
+      segments: islandLootSegments(action),
+      cooldownMs: cooldown,
+      player: islandPlayerPayload(character)
+    });
+  });
+}
+
+function islandShopBuyList() {
+  return Object.keys(ISLAND_SHOP).filter(function (id) {
+    return ISLAND_SHOP[id].buy > 0 && ISLAND_ITEMS[id];
+  }).map(function (id) {
+    const item = ISLAND_ITEMS[id];
+    return { id: id, name: item.name, price: ISLAND_SHOP[id].buy, color: item.color, food: item.food };
+  });
+}
+
+function handleIslandShopGet(res, url) {
+  const character = islandSafeId(url.searchParams.get("character"));
+  if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
+  const player = islandPlayer(character);
+  islandSavePlayersSoon();
+  const sell = islandBagList(player).filter(function (item) {
+    return ISLAND_SHOP[item.id] && ISLAND_SHOP[item.id].sell > 0;
+  }).map(function (item) {
+    return { id: item.id, name: item.name, count: item.count, price: ISLAND_SHOP[item.id].sell, color: item.color, food: item.food };
+  });
+  return sendJson(res, 200, {
+    ok: true,
+    coins: player.coins,
+    buy: islandShopBuyList(),
+    sell: sell
+  });
+}
+
+function handleIslandShopPost(req, res) {
+  readBody(req, 4 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const itemId = String(body.item || "");
+    const action = String(body.action || "");
+    if (!character || !ISLAND_ITEMS[itemId] || (action !== "buy" && action !== "sell")) {
+      return sendJson(res, 400, { ok: false, error: "bad request" });
+    }
+    const shop = ISLAND_SHOP[itemId] || { buy: 0, sell: 0 };
+    const player = islandPlayer(character);
+    if (action === "buy") {
+      if (!shop.buy) return sendJson(res, 400, { ok: false, error: "not for sale" });
+      if (player.coins < shop.buy) return sendJson(res, 400, { ok: false, error: "no_coins" });
+      player.coins -= shop.buy;
+      player.bag[itemId] = (player.bag[itemId] || 0) + 1;
+      islandChatPush("system", "", islandNameOf(character) + " 在商店买了 " + ISLAND_ITEMS[itemId].name);
+    } else {
+      if (!shop.sell || !(player.bag[itemId] > 0)) return sendJson(res, 400, { ok: false, error: "cannot sell" });
+      player.coins += shop.sell;
+      player.bag[itemId] -= 1;
+      if (player.bag[itemId] <= 0) delete player.bag[itemId];
+      islandChatPush("system", "", islandNameOf(character) + " 卖掉了 " + ISLAND_ITEMS[itemId].name);
+    }
+    islandSavePlayersSoon();
+    return sendJson(res, 200, {
+      ok: true,
+      coins: player.coins,
+      message: (action === "buy" ? "买到了 " : "卖掉了 ") + ISLAND_ITEMS[itemId].name,
       player: islandPlayerPayload(character)
     });
   });
@@ -1175,22 +1349,15 @@ function handleIslandGift(req, res) {
     if (!character || !target || character === target) return sendJson(res, 400, { ok: false, error: "bad request" });
     const sender = islandPlayer(character);
     const receiver = islandPlayer(target);
-    let giftId = null;
-    Object.keys(sender.bag).forEach(function (id) {
-      const item = ISLAND_ITEMS[id];
-      if (!giftId && item && !item.food && sender.bag[id] > 0) giftId = id;
-    });
-    if (!giftId) return sendJson(res, 400, { ok: false, error: "no_item" });
-    sender.bag[giftId] -= 1;
-    if (sender.bag[giftId] <= 0) delete sender.bag[giftId];
-    receiver.bag[giftId] = (receiver.bag[giftId] || 0) + 1;
+    if (sender.coins < ISLAND_GIFT_COINS) return sendJson(res, 400, { ok: false, error: "no_coins" });
+    sender.coins -= ISLAND_GIFT_COINS;
+    receiver.coins += ISLAND_GIFT_COINS;
     islandFavorAdd(character, target, 6);
     islandSavePlayersSoon();
-    const item = ISLAND_ITEMS[giftId];
-    islandChatPush("system", "", islandNameOf(character) + " 送给 " + islandNameOf(target) + " 一个" + item.name);
+    islandChatPush("system", "", islandNameOf(character) + " 送给 " + islandNameOf(target) + " " + ISLAND_GIFT_COINS + " 枚贝壳币");
     return sendJson(res, 200, {
       ok: true,
-      item: { id: giftId, name: item.name },
+      amount: ISLAND_GIFT_COINS,
       favor: islandPair(character, target).favor,
       player: islandPlayerPayload(character)
     });
@@ -1384,6 +1551,12 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/gift" && req.method === "POST") {
       return handleIslandGift(req, res);
+    }
+
+    if (url.pathname === "/api/island/shop") {
+      if (req.method === "GET") return handleIslandShopGet(res, url);
+      if (req.method === "POST") return handleIslandShopPost(req, res);
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
     }
 
     if (url.pathname === "/api/island/blessings") {

@@ -304,6 +304,7 @@
     paintPath([[33, 24], [36, 24], [39, 24]]);
     paintPath([[28, 35], [31, 35]]);
     paintPath([[23, 24], [23, 27], [21, 27]]);
+    paintPath([[27, 24], [24, 24], [24, 20]]);
 
     // 地点
     buildings = [
@@ -314,7 +315,8 @@
       makeBuilding("lighthouse", "悄悄话灯塔", { x: 39, y: 9, w: 3, h: 5, door: [40, 14], draw: drawLighthouse }),
       makeBuilding("garden", "心愿花园", { x: 37, y: 20, w: 4, h: 3, door: [39, 23], draw: drawGarden }),
       makeBuilding("dock", "时光码头", { x: 30, y: 31, w: 3, h: 3, door: [31, 34], draw: drawBooth }),
-      makeBuilding("blessing", "祝福墙", { x: 20, y: 25, w: 3, h: 2, door: [21, 27], draw: drawBlessingWall })
+      makeBuilding("blessing", "祝福墙", { x: 20, y: 25, w: 3, h: 2, door: [21, 27], draw: drawBlessingWall }),
+      makeBuilding("shop", "岛上商店", { x: 23, y: 18, w: 3, h: 2, door: [24, 20], draw: drawShop })
     ];
 
     // 建筑 footprint 不可走
@@ -1097,13 +1099,13 @@
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
-        if (data && data.error === "no_item") showToast("储物袋里没有能送的东西，先去海上钓鱼");
-        else showToast("礼物没送出去，再试一次", true);
+        if (data && data.error === "no_coins") showToast("贝壳币不够，先去商店卖点东西");
+        else showToast("钱没送出去，再试一次", true);
         return;
       }
       playerData = data.player || playerData;
       spawnHearts(remote.x, remote.y - 18, 5);
-      showToast("送给 " + remote.name + " 一个" + data.item.name + "（好感 +6）");
+      showToast("送给 " + remote.name + " " + data.amount + " 枚贝壳币（好感 +6）");
     } catch (error) {
       showToast("礼物没送出去，再试一次", true);
     }
@@ -1791,6 +1793,33 @@
     rect(c, x + 7, y + h - 19, 18, 3, PAL.wood3);
     rect(c, x + 8, y + h - 21, 2, 3, PAL.wood2);
     rect(c, x + 22, y + h - 21, 2, 3, PAL.wood2);
+  }
+
+  function drawShop(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 10, w - 4, 8, "rgba(75,58,58,.18)");
+    rect(c, x + 4, y + 14, w - 8, h - 12, PAL.paper);
+    // 条纹雨棚
+    for (var i = 0; i < 6; i++) rect(c, x + 4 + i * 7, y + 8, 6, 6, i % 2 === 0 ? PAL.rose : PAL.paper);
+    rect(c, x + 3, y + 6, w - 6, 3, PAL.rose2);
+    // 招牌
+    rect(c, x + 9, y - 1, w - 18, 7, PAL.brown);
+    rect(c, x + 11, y + 1, w - 22, 3, PAL.gold);
+    // 门与橱窗
+    rect(c, x + w / 2 - 6, y + 26, 12, 22, PAL.brown2);
+    rect(c, x + w / 2 - 4, y + 28, 8, 20, PAL.brown);
+    rect(c, x + 7, y + 26, 13, 12, PAL.glass);
+    rect(c, x + 6, y + 25, 15, 2, PAL.ink);
+    rect(c, x + w - 20, y + 26, 12, 18, PAL.cream);
+    rect(c, x + w - 19, y + 28, 10, 5, PAL.pink);
+    rect(c, x + w - 19, y + 35, 10, 5, PAL.gold);
+    // 小金币标记
+    rect(c, x + w / 2 - 3, y + 16, 6, 6, PAL.gold);
+    rect(c, x + w / 2 - 1, y + 18, 2, 2, PAL.brown2);
   }
 
   function drawBlessingWall(c, b) {
@@ -3513,6 +3542,84 @@
       '<p class="shell-count">贝壳 ' + count + " / 3</p>";
   }
 
+  /* ------------------------------ 岛上商店 -------------------------------- */
+
+  var shopTab = "buy";
+  var shopBusy = false;
+
+  function shopRow(item, mode, coins) {
+    var can = mode === "buy" ? coins >= item.price : item.count > 0;
+    return '<div class="shop-item"><span class="shop-dot" style="background:' + esc(item.color || "#E8C6C9") + '"></span>' +
+      '<div class="shop-meta"><span class="shop-name">' + esc(item.name) + "</span>" +
+      '<span class="shop-sub">' + (mode === "buy" ? (item.food ? "可以喂小狗" : "可以收藏") : "你有 " + item.count + " 个") + "</span></div>" +
+      '<span class="shop-price">' + item.price + " 币</span>" +
+      '<button class="pixel-btn small" type="button" data-shop="' + mode + '" data-item="' + esc(item.id) + '"' + (can ? "" : " disabled") + ">" +
+      (mode === "buy" ? "买" : "卖") + "</button></div>";
+  }
+
+  async function renderShop(body) {
+    var token = ++panelToken;
+    body.innerHTML = '<p class="panel-note">正在打开店门…</p>';
+    var profile = activeProfile();
+    if (!profile) return;
+    if (!(await apiCheck())) {
+      body.innerHTML = '<p class="panel-note">本地预览时商店不开门，部署后就能买卖。</p>';
+      return;
+    }
+    var data = null;
+    try {
+      data = await apiGet("/island/shop?character=" + encodeURIComponent(profile.id));
+    } catch (error) {}
+    if (token !== panelToken || !state.panelOpen) return;
+    if (!data || !data.ok) {
+      body.innerHTML = '<p class="panel-note">商店暂时关门了，等会儿再来。</p>';
+      return;
+    }
+    var coins = data.coins;
+    var list = shopTab === "buy" ? data.buy : data.sell;
+    var rows = list.map(function (item) { return shopRow(item, shopTab, coins); }).join("");
+    body.innerHTML = '<div class="shop-wrap">' +
+      '<div class="shop-coins"><span class="members-count">岛上商店</span><span class="shop-coins-value">贝壳币 ' + coins + "</span></div>" +
+      '<div class="shop-tabs"><button class="shop-tab' + (shopTab === "buy" ? " is-active" : "") + '" type="button" data-shop-tab="buy">买东西</button>' +
+      '<button class="shop-tab' + (shopTab === "sell" ? " is-active" : "") + '" type="button" data-shop-tab="sell">卖东西</button></div>' +
+      '<div class="shop-list">' + (rows || '<p class="shop-empty">' + (shopTab === "buy" ? "货架空了…" : "没有可以卖的东西。出海钓点鱼、捡点海星吧。") + "</p>") + "</div>" +
+      '<p class="members-note">鱼、螃蟹、海带、海星、珍珠都可以卖；贝壳币可以在商店买吃的和花束，也可以点岛上的人「送钱」。</p></div>';
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-shop-tab]"), function (button) {
+      button.addEventListener("click", function () {
+        shopTab = button.getAttribute("data-shop-tab");
+        renderShop(body);
+      });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-shop]"), function (button) {
+      button.addEventListener("click", async function () {
+        if (shopBusy) return;
+        shopBusy = true;
+        try {
+          var response = await fetch("./api/island/shop", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ character: profile.id, action: button.getAttribute("data-shop"), item: button.getAttribute("data-item") })
+          });
+          var result = await response.json().catch(function () { return null; });
+          if (!response.ok || !result || !result.ok) {
+            if (result && result.error === "no_coins") showToast("贝壳币不够");
+            else showToast("没交易成，再试一次", true);
+          } else {
+            playerData = result.player || playerData;
+            showToast(result.message + "，贝壳币 " + result.coins);
+            shopBusy = false;
+            renderShop(body);
+            return;
+          }
+        } catch (error) {
+          showToast("没交易成，再试一次", true);
+        }
+        shopBusy = false;
+      });
+    });
+  }
+
   /* ------------------------------ 祝福墙 -------------------------------- */
 
   async function renderBlessings(body) {
@@ -3997,6 +4104,7 @@
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
         if (data && data.error === "no_food") showToast("储物袋里没有吃的，先去海上钓鱼");
+        else if (data && data.error === "cooldown") showToast("它还在回味刚才，等 " + Math.ceil(Number(data.wait || 0) / 1000) + " 秒再试");
         else showToast("小狗没理你，再试一次", true);
         petActionBusy = false;
         renderPetPanel(body);
@@ -4016,20 +4124,140 @@
 
   /* ------------------------------ 钓鱼 / 捕猎 ------------------------------ */
 
+  var wheelOpen = false;
+  var wheelTimer = null;
+  var gatherCooldowns = { fish: 0, net: 0 };
+
   function updateBoatActions() {
     var bar = byId("boat-actions");
     if (!bar) return;
-    var show = player.sailing && !state.panelOpen && !state.creatorOpen && !interaction;
+    var show = player.sailing && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     bar.hidden = !show;
     if (!show) return;
     var fish = byId("btn-fish");
     var net = byId("btn-net");
-    if (fish) fish.disabled = gathering;
-    if (net) net.disabled = gathering;
+    var now = Date.now();
+    var fishCool = Math.max(0, gatherCooldowns.fish - now);
+    var netCool = Math.max(0, gatherCooldowns.net - now);
+    if (fish) {
+      fish.disabled = gathering || fishCool > 0;
+      fish.textContent = fishCool > 0 ? "钓鱼 " + Math.ceil(fishCool / 1000) + "s" : "钓鱼";
+    }
+    if (net) {
+      net.disabled = gathering || netCool > 0;
+      net.textContent = netCool > 0 ? "捕猎 " + Math.ceil(netCool / 1000) + "s" : "捕猎";
+    }
+  }
+
+  function drawWheel(ctx2, segments, rotation) {
+    var size = 320;
+    var cx = size / 2;
+    var cy = size / 2;
+    var radius = size / 2 - 10;
+    var total = segments.reduce(function (sum, item) { return sum + item.weight; }, 0) || 1;
+    ctx2.clearRect(0, 0, size, size);
+    ctx2.save();
+    ctx2.translate(cx, cy);
+    var acc = 0;
+    segments.forEach(function (segment) {
+      var start = -Math.PI / 2 + acc / total * Math.PI * 2 + rotation;
+      var end = start + segment.weight / total * Math.PI * 2;
+      ctx2.beginPath();
+      ctx2.moveTo(0, 0);
+      ctx2.arc(0, 0, radius, start, end);
+      ctx2.closePath();
+      ctx2.fillStyle = segment.color || "#E8C6C9";
+      ctx2.fill();
+      ctx2.strokeStyle = "#4B3A3A";
+      ctx2.lineWidth = 2;
+      ctx2.stroke();
+      var mid = start + (segment.weight / total * Math.PI * 2) / 2;
+      ctx2.save();
+      ctx2.rotate(mid);
+      ctx2.translate(radius * 0.66, 0);
+      ctx2.rotate(-mid);
+      ctx2.fillStyle = "#4B3A3A";
+      ctx2.font = "bold 11px sans-serif";
+      ctx2.textAlign = "center";
+      ctx2.textBaseline = "middle";
+      ctx2.fillText(segment.name, 0, 0);
+      ctx2.restore();
+      acc += segment.weight;
+    });
+    ctx2.beginPath();
+    ctx2.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx2.fillStyle = "#FFF9F0";
+    ctx2.fill();
+    ctx2.lineWidth = 3;
+    ctx2.strokeStyle = "#4B3A3A";
+    ctx2.stroke();
+    ctx2.fillStyle = "#C98D94";
+    ctx2.font = "bold 13px sans-serif";
+    ctx2.textAlign = "center";
+    ctx2.textBaseline = "middle";
+    ctx2.fillText("?", 0, 0);
+    ctx2.restore();
+  }
+
+  function closeWheel() {
+    if (wheelTimer) { clearTimeout(wheelTimer); wheelTimer = null; }
+    wheelOpen = false;
+    var layer = byId("wheel-layer");
+    if (layer) layer.hidden = true;
+    updateBoatActions();
+  }
+
+  function openWheel(kind, segments, item, cooldownMs) {
+    var layer = byId("wheel-layer");
+    var canvasEl = byId("wheel-canvas");
+    var title = byId("wheel-title");
+    var result = byId("wheel-result");
+    var close = byId("wheel-close");
+    if (!layer || !canvasEl) return;
+    wheelOpen = true;
+    layer.hidden = false;
+    if (title) title.textContent = kind === "fish" ? "钓鱼转盘" : "捕猎转盘";
+    if (result) result.textContent = "转一转…";
+    if (close) close.hidden = true;
+    gatherCooldowns[kind] = Date.now() + (Number(cooldownMs) || 6500);
+    var ctx2 = canvasEl.getContext("2d");
+    ctx2.imageSmoothingEnabled = false;
+    var total = segments.reduce(function (sum, segment) { return sum + segment.weight; }, 0) || 1;
+    var acc = 0;
+    var targetIndex = segments.findIndex(function (segment) { return segment.id === (item ? item.id : "nothing"); });
+    if (targetIndex < 0) targetIndex = 0;
+    var targetMid = 0;
+    for (var i = 0; i < segments.length; i++) {
+      var span = segments[i].weight / total * Math.PI * 2;
+      if (i === targetIndex) { targetMid = acc + span / 2; break; }
+      acc += span;
+    }
+    var targetRotation = Math.PI * 2 * 5 - targetMid;
+    var startTime = performance.now();
+    function frame(now) {
+      var p = Math.min(1, (now - startTime) / 2400);
+      var ease = 1 - Math.pow(1 - p, 3);
+      drawWheel(ctx2, segments, targetRotation * ease);
+      if (p < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        if (result) result.textContent = item ? ("钓到：" + item.name) : (kind === "fish" ? "这次什么都没钓到" : "这次什么都没捕到");
+        if (close) close.hidden = false;
+        if (item) {
+          spawnHearts(player.x, player.y - 18, 3);
+          showToast((kind === "fish" ? "钓到：" : "捕到：") + item.name + " ×1");
+        } else {
+          showToast(kind === "fish" ? "空手而归" : "什么都没捕到");
+        }
+        wheelTimer = setTimeout(closeWheel, 2200);
+      }
+    }
+    requestAnimationFrame(frame);
   }
 
   async function gather(kind) {
-    if (!player.sailing || gathering || state.panelOpen || state.creatorOpen || interaction) return;
+    if (!player.sailing || gathering || wheelOpen || state.panelOpen || state.creatorOpen || interaction) return;
+    if (Date.now() < gatherCooldowns[kind]) return;
     var profile = activeProfile();
     if (!profile) return;
     if (!(await apiCheck())) {
@@ -4037,37 +4265,31 @@
       return;
     }
     gathering = true;
-    gatheringKind = kind;
-    fishingEffect = { kind: kind, start: performance.now() };
     updateBoatActions();
     showToast(kind === "fish" ? "甩竿了，等水面动…" : "下海捕猎…");
-    setTimeout(async function () {
-      var success = false;
-      try {
-        var response = await fetch("./api/island/gather", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ character: profile.id, action: kind })
-        });
-        var data = await response.json().catch(function () { return null; });
-        if (!response.ok || !data || !data.ok) {
-          if (data && data.error === "cooldown") showToast("水面还没静下来，等一会儿再试");
-          else showToast(kind === "fish" ? "这次什么都没钓到" : "这次什么都没捕到", true);
+    try {
+      var response = await fetch("./api/island/gather", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, action: kind })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "cooldown") {
+          gatherCooldowns[kind] = Date.now() + (Number(data.wait) || 3000);
+          showToast("还没收线，等 " + Math.ceil(Number(data.wait || 0) / 1000) + " 秒再试");
         } else {
-          playerData = data.player || playerData;
-          showToast((kind === "fish" ? "钓到：" : "捕到：") + data.item.name + " ×1");
-          spawnHearts(player.x, player.y - 18, 3);
-          ripples.push({ x: player.x, y: player.y + 8, t: 0 });
-          success = true;
+          showToast(kind === "fish" ? "这次什么都没钓到" : "这次什么都没捕到", true);
         }
-      } catch (error) {
-        showToast("网断了，再试一次", true);
+      } else {
+        playerData = data.player || playerData;
+        openWheel(kind, data.segments || [], data.item, data.cooldownMs);
       }
-      gathering = false;
-      gatheringKind = null;
-      fishingEffect = null;
-      updateBoatActions();
-    }, 1300);
+    } catch (error) {
+      showToast("网断了，再试一次", true);
+    }
+    gathering = false;
+    updateBoatActions();
   }
 
   function drawFishingEffect(ox, oy, t) {
@@ -4120,7 +4342,8 @@
           var affection = player.pets && player.pets[pet.id] ? player.pets[pet.id].affection : 20;
           return esc(pet.name) + " " + Math.round(affection);
         }).join(" · ");
-        sectionNow.innerHTML = '<p class="bag-title">储物袋</p>' +
+        sectionNow.innerHTML = '<p class="bag-coins">贝壳币 ' + (player.coins || 0) + "</p>" +
+          '<p class="bag-title">储物袋</p>' +
           (items ? '<div class="bag-grid">' + items + "</div>" : '<p class="bag-empty">还是空的。出海后右下角可以钓鱼或捕猎，得到的东西会放进这里。</p>') +
           '<p class="pet-affection-line">小狗好感：' + petLine + "</p>";
       }).catch(function () {
@@ -4174,6 +4397,10 @@
     if (id === "social") {
       panelTitle.textContent = "好友 / 私信";
       return renderSocial(panelBody);
+    }
+    if (id === "shop") {
+      panelTitle.textContent = "岛上商店";
+      return renderShop(panelBody);
     }
     if (id === "blessing") {
       panelTitle.textContent = "祝福墙";
@@ -4401,7 +4628,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen || interaction) return;
+    if (state.panelOpen || interaction || wheelOpen) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -4796,7 +5023,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen || state.creatorOpen || interaction) return;
+    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -4880,7 +5107,7 @@
     window.addEventListener("keydown", function (event) {
       var key = event.key;
       if (key === "Control") ctrlDown = true;
-      if (state.panelOpen || state.creatorOpen || interaction) return;
+      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -4962,6 +5189,8 @@
     if (fishButton) fishButton.addEventListener("click", function () { gather("fish"); });
     var netButton = byId("btn-net");
     if (netButton) netButton.addEventListener("click", function () { gather("net"); });
+    var wheelClose = byId("wheel-close");
+    if (wheelClose) wheelClose.addEventListener("click", closeWheel);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) syncIsland();
     });
