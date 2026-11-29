@@ -1087,6 +1087,23 @@
       .replace(/"/g, "&quot;");
   }
 
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+
+  function isoDate(date) {
+    return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
+  }
+
+  function localGet(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (error) { return fallback; }
+  }
+
+  function localSet(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) {}
+  }
+
   function showToast(text, isError) {
     if (!toastEl) return;
     toastEl.textContent = text;
@@ -1801,6 +1818,314 @@
     });
   }
 
+  /* ------------------------------ 双人小屋 -------------------------------- */
+
+  async function renderHouse(body) {
+    var token = ++panelToken;
+    var api = await apiCheck();
+    var storageKey = "600days-checkins";
+    var now = new Date();
+    var today = isoDate(now);
+    var monthDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    var selected = today;
+    var days = {};
+
+    function loadLocalMonth(key) {
+      var all = localGet(storageKey, {});
+      days = {};
+      Object.keys(all).forEach(function (date) {
+        if (String(date).indexOf(key + "-") === 0) days[date] = all[date];
+      });
+    }
+
+    function loadMonth() {
+      var key = monthDate.getFullYear() + "-" + pad2(monthDate.getMonth() + 1);
+      if (!api) { loadLocalMonth(key); render(); return; }
+      apiGet("/checkin?month=" + key).then(function (data) {
+        if (token !== panelToken || !state.panelOpen) return;
+        days = {};
+        (data.days || []).forEach(function (day) { days[day.date] = day; });
+        render();
+      }).catch(function () {
+        if (token !== panelToken) return;
+        loadLocalMonth(key);
+        render();
+      });
+    }
+
+    function monthLabel() {
+      return monthDate.getFullYear() + " 年 " + (monthDate.getMonth() + 1) + " 月";
+    }
+
+    function dateLabel(iso) {
+      var parts = iso.split("-");
+      var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      var names = ["日", "一", "二", "三", "四", "五", "六"];
+      return Number(parts[1]) + " 月 " + Number(parts[2]) + " 日 · 周" + names[date.getDay()];
+    }
+
+    function recordOf(date) { return days[date] || { date: date, host: null, partner: null }; }
+
+    function render() {
+      var first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+      var startOffset = (first.getDay() + 6) % 7;
+      var start = new Date(first);
+      start.setDate(1 - startOffset);
+      var cells = [];
+
+      for (var i = 0; i < 42; i++) {
+        var date = new Date(start);
+        date.setDate(start.getDate() + i);
+        var iso = isoDate(date);
+        var record = recordOf(iso);
+        var hostMood = record.host && record.host.mood;
+        var partnerMood = record.partner && record.partner.mood;
+        var cls = "cal-cell";
+        if (date.getMonth() !== monthDate.getMonth()) cls += " is-outside";
+        if (iso === today) cls += " is-today";
+        if (iso === selected) cls += " is-selected";
+        cells.push('<button class="' + cls + '" type="button" data-date="' + iso + '">' +
+          "<span>" + date.getDate() + "</span>" +
+          '<span class="cal-dots">' +
+            (hostMood ? '<i class="dot-host"></i>' : "") +
+            (partnerMood ? '<i class="dot-partner"></i>' : "") +
+          "</span></button>");
+      }
+
+      var record = recordOf(selected);
+      body.innerHTML =
+        '<div class="house-wrap">' +
+          '<div class="cal-head">' +
+            '<button class="pixel-btn small" type="button" id="cal-prev">◀</button>' +
+            '<span class="cal-title">' + monthLabel() + "</span>" +
+            '<button class="pixel-btn small" type="button" id="cal-next">▶</button>' +
+          "</div>" +
+          '<div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+          '<div class="cal-grid">' + cells.join("") + "</div>" +
+          '<div class="mood-box">' +
+            '<p class="mood-title">' + dateLabel(selected) + "</p>" +
+            '<div class="mood-row host"><span class="mood-avatar">宇</span>' +
+              '<input id="mood-host" type="text" maxlength="40" placeholder="今天的心情…" value="' + esc(record.host ? record.host.mood : "") + '"></div>' +
+            '<div class="mood-row partner"><span class="mood-avatar">思</span>' +
+              '<input id="mood-partner" type="text" maxlength="40" placeholder="今天的心情…" value="' + esc(record.partner ? record.partner.mood : "") + '"></div>' +
+          "</div>" +
+        "</div>";
+
+      bind();
+    }
+
+    function bind() {
+      byId("cal-prev").addEventListener("click", function () {
+        monthDate = new Date(monthDate.getFullYear(), monthDate.getMonth() - 1, 1);
+        selected = isoDate(monthDate);
+        loadMonth();
+      });
+      byId("cal-next").addEventListener("click", function () {
+        monthDate = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1);
+        selected = isoDate(monthDate);
+        loadMonth();
+      });
+      Array.prototype.forEach.call(body.querySelectorAll(".cal-cell"), function (cell) {
+        cell.addEventListener("click", function () {
+          var iso = cell.getAttribute("data-date");
+          var date = new Date(iso + "T00:00:00");
+          if (date.getMonth() !== monthDate.getMonth() || date.getFullYear() !== monthDate.getFullYear()) {
+            monthDate = new Date(date.getFullYear(), date.getMonth(), 1);
+          }
+          selected = iso;
+          loadMonth();
+        });
+      });
+      ["host", "partner"].forEach(function (who) {
+        var input = byId("mood-" + who);
+        if (!input) return;
+        var last = input.value;
+        input.addEventListener("focus", function () { last = input.value; });
+        input.addEventListener("blur", function () {
+          var value = input.value.trim();
+          if (value === last) return;
+          last = value;
+          saveMood(who, value);
+        });
+        input.addEventListener("keydown", function (event) {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            input.blur();
+          }
+        });
+      });
+    }
+
+    async function saveMood(who, mood) {
+      if (api) {
+        try {
+          var data = await apiSend("/checkin", "POST", { date: selected, who: who, mood: mood }, false);
+          days[selected] = data.day;
+          render();
+          showToast("记下了");
+        } catch (error) {
+          showToast("没记下来：" + (error && error.message ? error.message : error), true);
+        }
+        return;
+      }
+      var all = localGet(storageKey, {});
+      var record = all[selected] || {};
+      record[who] = { mood: mood, time: new Date().toISOString() };
+      all[selected] = record;
+      localSet(storageKey, all);
+      days[selected] = record;
+      render();
+      showToast("记下了（本地预览）");
+    }
+
+    loadMonth();
+  }
+
+  /* ------------------------------ 心愿花园 -------------------------------- */
+
+  async function renderGarden(body) {
+    var token = ++panelToken;
+    var api = await apiCheck();
+    var storageKey = "600days-plans";
+    var items = [];
+
+    var HEART_STARS = [
+      { x: 50, y: 92 }, { x: 24, y: 62 }, { x: 30, y: 30 },
+      { x: 60, y: 18 }, { x: 90, y: 30 }, { x: 96, y: 62 }
+    ];
+    var HEART_PATH = "M60 104 C20 78 8 48 28 28 C46 10 60 24 60 34 C60 24 74 10 92 28 C112 48 100 78 60 104 Z";
+
+    function seedItems() {
+      return (C.planSeed || []).map(function (text, index) {
+        return { id: "seed-" + index, text: text, done: false };
+      });
+    }
+
+    function localLoad() {
+      var saved = localGet(storageKey, null);
+      return saved && saved.length ? saved : seedItems();
+    }
+
+    function load() {
+      if (!api) { items = localLoad(); render(); return; }
+      apiGet("/plans").then(function (data) {
+        if (token !== panelToken || !state.panelOpen) return;
+        items = data.items || [];
+        render();
+      }).catch(function () {
+        items = localLoad();
+        render();
+      });
+    }
+
+    function persistLocal() { localSet(storageKey, items); }
+
+    function doneCount() {
+      return items.filter(function (item) { return item.done; }).length;
+    }
+
+    function render() {
+      var done = doneCount();
+      var lit = Math.min(done, 6);
+      var stars = HEART_STARS.map(function (p, index) {
+        return '<span class="heart-star' + (index < lit ? " is-lit" : "") +
+          '" style="left:' + (p.x / 120 * 100).toFixed(2) + "%;top:" + (p.y / 120 * 100).toFixed(2) + '%">★</span>';
+      }).join("");
+
+      var list = items.map(function (item) {
+        return '<li class="wish-item' + (item.done ? " is-done" : "") + '" data-id="' + esc(item.id) + '">' +
+          '<button class="wish-star" type="button" data-id="' + esc(item.id) + '" aria-label="点亮">★</button>' +
+          '<span class="wish-text">' + esc(item.text) + "</span>" +
+          '<button class="wish-del" type="button" data-id="' + esc(item.id) + '" aria-label="移除">×</button>' +
+          "</li>";
+      }).join("");
+
+      body.innerHTML =
+        '<div class="garden-wrap">' +
+          '<p class="wish-count">心愿点亮 <b>' + lit + "</b> / 6</p>" +
+          '<div class="heart-box' + (done >= 6 ? " is-full" : "") + '">' +
+            '<svg class="heart-outline" viewBox="0 0 120 120" preserveAspectRatio="none" aria-hidden="true"><path d="' + HEART_PATH + '"></path></svg>' +
+            stars +
+          "</div>" +
+          '<ul class="wish-list">' + list + "</ul>" +
+          '<form class="wish-add" id="wish-add"><input type="text" maxlength="80" placeholder="想一起做的事…" aria-label="新的心愿"><button class="pixel-btn small" type="submit">种一颗星</button></form>' +
+        "</div>";
+
+      bind();
+    }
+
+    function bind() {
+      Array.prototype.forEach.call(body.querySelectorAll(".wish-star"), function (button) {
+        button.addEventListener("click", function () { toggle(button.getAttribute("data-id")); });
+      });
+      Array.prototype.forEach.call(body.querySelectorAll(".wish-del"), function (button) {
+        button.addEventListener("click", function () { remove(button.getAttribute("data-id")); });
+      });
+      var form = byId("wish-add");
+      if (form) {
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var input = form.querySelector("input");
+          var text = input.value.trim();
+          if (text) add(text);
+        });
+      }
+    }
+
+    function applyServer(data) {
+      items = data.items || items;
+      render();
+    }
+
+    async function toggle(id) {
+      if (api) {
+        try { applyServer(await apiSend("/plans", "POST", { action: "toggle", id: id }, false)); }
+        catch (error) { showToast("没点亮：" + (error && error.message ? error.message : error), true); }
+        return;
+      }
+      items = items.map(function (item) {
+        if (item.id !== id) return item;
+        return { id: item.id, text: item.text, done: !item.done };
+      });
+      persistLocal();
+      render();
+    }
+
+    async function add(text) {
+      if (api) {
+        try {
+          applyServer(await apiSend("/plans", "POST", { action: "add", text: text }, false));
+          showToast("种下一颗星");
+        } catch (error) {
+          showToast("没种下去，再试一次", true);
+        }
+        return;
+      }
+      items = items.concat([{ id: "local-" + Date.now(), text: text, done: false }]);
+      persistLocal();
+      render();
+      showToast("种下一颗星（本地预览）");
+    }
+
+    async function remove(id) {
+      if (!(await askConfirm("把这颗心愿拿下来？"))) return;
+      if (api) {
+        try {
+          applyServer(await apiSend("/plans", "POST", { action: "remove", id: id }, false));
+          showToast("拿下来了");
+        } catch (error) {
+          showToast("没拿下来，再试一次", true);
+        }
+        return;
+      }
+      items = items.filter(function (item) { return item.id !== id; });
+      persistLocal();
+      render();
+    }
+
+    load();
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -1836,6 +2161,8 @@
     if (id === "studio") return renderStudio(panelBody);
     if (id === "cinema") return renderCinema(panelBody);
     if (id === "dock") return renderDock(panelBody);
+    if (id === "house") return renderHouse(panelBody);
+    if (id === "garden") return renderGarden(panelBody);
 
     panelBody.innerHTML = '<p class="panel-sub">' + esc(loc.sub || "") + "</p>" +
       '<div class="panel-placeholder"><div class="pixel-cube"></div><p>这里还在搬东西进来 · ' + esc(loc.name) + "</p></div>";
@@ -2370,7 +2697,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck };
   }
 
   if (document.readyState === "loading") {
