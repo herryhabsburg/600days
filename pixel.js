@@ -1279,6 +1279,7 @@
 
   function openEmoteMenu(remote) {
     if (!remote) return;
+    hidePondMenu();
     emoteTarget = remote;
     var menu = byId("emote-menu");
     var title = byId("emote-title");
@@ -2208,7 +2209,7 @@
     if (pondDist < 74) {
       hintEl.hidden = false;
       if (hintKeyEl) hintKeyEl.hidden = true;
-      hintText.textContent = "点一下池塘喂鱼";
+      hintText.textContent = "点湖面：钓鱼或喂鱼";
     }
   }
 
@@ -4337,7 +4338,7 @@
     if (!button) return;
     var pondCenterX = 36.5 * TILE;
     var pondCenterY = 28.5 * TILE;
-    var nearPond = !player.sailing && Math.hypot(player.x - pondCenterX, player.y - pondCenterY) < 122;
+    var nearPond = !player.sailing && Math.hypot(player.x - pondCenterX, player.y - pondCenterY) < 160;
     var show = nearPond && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     button.hidden = !show;
     if (!show) return;
@@ -4480,7 +4481,7 @@
     if (Date.now() < gatherCooldowns[kind]) return;
     if (kind === "pond") {
       if (player.sailing) { showToast("在湖边钓鱼不用坐船"); return; }
-      if (Math.hypot(player.x - 36.5 * TILE, player.y - 28.5 * TILE) > 130) { showToast("走到湖边再下竿"); return; }
+      if (Math.hypot(player.x - 36.5 * TILE, player.y - 28.5 * TILE) > 260) { showToast("走到湖边再下竿"); return; }
     } else if (!player.sailing) {
       return;
     }
@@ -4592,6 +4593,7 @@
     if (!layer) return;
     clearSocialPoll();
     hideEmoteMenu();
+    hidePondMenu();
     state.panelOpen = true;
     panelToken++;
     var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
@@ -5040,6 +5042,21 @@
     return null;
   }
 
+  var pondClickPos = { x: 0, y: 0 };
+
+  function openPondMenu(wx, wy) {
+    pondClickPos.x = wx;
+    pondClickPos.y = wy;
+    hideEmoteMenu();
+    var menu = byId("pond-menu");
+    if (menu) menu.hidden = false;
+  }
+
+  function hidePondMenu() {
+    var menu = byId("pond-menu");
+    if (menu) menu.hidden = true;
+  }
+
   function petInteract(pet) {
     if (!pet) return;
     selectedPetId = pet.id;
@@ -5274,6 +5291,8 @@
       return;
     }
 
+    hidePondMenu();
+
     var coinSpot = coinAt(wx, wy);
     if (coinSpot !== null) {
       collectCoin(coinSpot);
@@ -5308,7 +5327,11 @@
     var tx = Math.floor(wx / TILE);
     var ty = Math.floor(wy / TILE);
     if (tileAt(tx, ty) === T.POND) {
-      feedPond(wx, wy);
+      if (player.sailing) {
+        showToast("先开回码头上岛，再去湖边");
+        return;
+      }
+      openPondMenu(wx, wy);
       return;
     }
 
@@ -5439,6 +5462,12 @@
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
     var pondButton = byId("btn-pond");
     if (pondButton) pondButton.addEventListener("click", function () { gather("pond"); });
+    var pondFish = byId("pond-fish");
+    if (pondFish) pondFish.addEventListener("click", function () { hidePondMenu(); gather("pond"); });
+    var pondFeed = byId("pond-feed");
+    if (pondFeed) pondFeed.addEventListener("click", function () { hidePondMenu(); feedPond(pondClickPos.x, pondClickPos.y); });
+    var pondClose = byId("pond-close");
+    if (pondClose) pondClose.addEventListener("click", hidePondMenu);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) syncIsland();
     });
