@@ -454,7 +454,7 @@
     if (!files || !files.length) return;
     if (!state.api) await probeApi();
     if (!state.api) {
-      toast("本地预览不能上传：先运行 node server/server.js --static，或部署到服务器后再试", "error");
+      toast("现在打开的是本地文件，不能上传。双击「启动本地预览.bat」打开，或部署到服务器后再用", "error");
       return;
     }
     if (!(await ensureCode())) return;
@@ -1121,7 +1121,7 @@
     if (changeBtn) {
       changeBtn.addEventListener("click", function () {
         if (!state.api) probeApi().then(function (ok) {
-          if (!ok) toast("本地预览不能上传：先运行 node server/server.js --static", "error");
+          if (!ok) toast("现在打开的是本地文件，不能上传。双击「启动本地预览.bat」打开，或部署到服务器后再用", "error");
           else pickAndUpload();
         });
         else pickAndUpload();
@@ -1444,7 +1444,7 @@
         partner: record.partner ? { mood: record.partner.mood || "", time: record.partner.time || "" } : null
       };
       renderCalendar();
-      toast("记下了（只存在这台设备）");
+      toast("记下了（本地预览，只存在这台电脑）");
     }
 
     if (gridEl) {

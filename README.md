@@ -60,14 +60,16 @@
 
 ### 1.2 连上传功能一起本地试（推荐）
 
-需要 Node.js 18 或更高版本（`node -v` 查看；只有页面的话不需要）。在本机执行：
+需要 Node.js 18 或更高版本（`node -v` 查看；只有页面的话不需要）。**最简单的办法：双击仓库根目录的 `启动本地预览.bat`**，它会自动起服务并打开浏览器。
+
+也可以手动执行：
 
 ```bat
 cd E:\600
 node server/server.js --static
 ```
 
-然后浏览器打开 <http://localhost:3001>。这个模式会：
+然后浏览器打开 <http://localhost:3001>（不要双击 index.html）。这个模式会：
 
 - 用同一个 Node 服务同时提供页面和 `/api/` 接口；
 - 第一次运行自动创建 `media/uploads/`、`media/uploads.json`、`data/plans.json`（都在 `.gitignore` 里，不进仓库）；
@@ -88,8 +90,8 @@ node server/server.js --static
 ├── future.html             # 未来清单：打勾 / 添加 / 删除，服务器同步
 ├── letter.html             # 想对你说：打字机情话 + 结尾
 ├── daily.html              # 我们的日常：日历 + 每天两人的心情
-├── style.css               # 全站样式（引用时带 ?v=4 版本号）
-├── main.js                 # 全站脚本 + 顶部配置块（引用时带 ?v=4）
+├── style.css               # 全站样式（引用时带 ?v=5 版本号）
+├── main.js                 # 全站脚本 + 顶部配置块（引用时带 ?v=5）
 ├── images/                 # 12 组占位图：photo-01 ~ photo-12，各 webp + jpg
 ├── media/                  # 上传的照片/视频（运行时生成，不进 git）
 │   ├── uploads/
@@ -116,7 +118,7 @@ node server/server.js --static
 
 - 页面全部用相对路径（`./style.css`、`./images/photo-01.jpg`），站点放在服务器任何目录都能跑。
 - 页面里没有任何外链（字体、图标、统计脚本都没有），断网也能完整显示。
-- 改过 CSS/JS 后把 7 个 HTML 里的 `?v=4` 一起改成 `?v=5`，否则老访客可能拿到旧缓存（见第 13 节）。
+- 改过 CSS/JS 后把 7 个 HTML 里的 `?v=5` 一起改成 `?v=6`，否则老访客可能拿到旧缓存（见第 13 节）。
 
 ## 3. 怎么改文字
 
@@ -481,7 +483,7 @@ cd /var/www/600days && sudo git pull
 
 刷新页面即可看到。**不需要构建、不需要 reload Nginx、不需要重启服务**（改了 Nginx 配置或证书才需要 `nginx -t` + reload）。上传的照片、视频和未来清单不受影响。
 
-- 改了 `style.css` 或 `main.js`：把 7 个 HTML 里的 `?v=4` 全局替换成 `?v=5` 再提交（下次再 +1）。
+- 改了 `style.css` 或 `main.js`：把 7 个 HTML 里的 `?v=5` 全局替换成 `?v=6` 再提交（下次再 +1）。
 - 只改文字、换 `images/` 里的图：不用动版本号（HTML 不缓存；同名图片可能命中 30 天缓存，见常见问题）。
 - 服务器上不要手改文件，所有改动都从本机 push。
 
