@@ -43,13 +43,13 @@ window.ISLAND_CONTENT = {
       line: "豆豆把下巴搁在你鞋上，不走了。"
     },
     {
-      id: "meimei", kind: "corgi", name: "妹妹", title: "小土狗混柯基",
+      id: "meimei", kind: "corgi", name: "妹妹", title: "柯基串",
       personality: "年纪大、很乖", desc: "花花的妈妈。不爱动，叫她会慢慢看你一眼，然后坐下。",
       speed: 11, followChance: 0.15, wanderRadius: 2, idleBase: 4.5,
       line: "妹妹慢慢走过来，坐下了。"
     },
     {
-      id: "huahua", kind: "tusong", name: "花花", title: "小土狗混土松",
+      id: "huahua", kind: "tusong", name: "花花", title: "土松串",
       personality: "年纪最小、魔丸", desc: "不听话，到处乱跑，偶尔叼走东西，互动也全看它心情。",
       speed: 22, followChance: 0.25, wanderRadius: 8, idleBase: 1.8,
       line: "花花绕着你跑了两圈，又跑开了。"
