@@ -34,11 +34,26 @@ window.ISLAND_CONTENT = {
     }
   },
 
-  // 岛上的三只小狗
+  // 岛上的三只小狗（性格影响它们怎么走、怎么跟人，以及互动时的反应）
   pets: [
-    { id: "doudou", kind: "schnauzer", name: "豆豆", line: "豆豆把下巴搁在你鞋上，不走了。" },
-    { id: "meimei", kind: "corgi", name: "妹妹", line: "妹妹绕着你转了一圈，尾巴快摇断了。" },
-    { id: "huahua", kind: "tusong", name: "花花", line: "花花凑过来闻了闻，又把头蹭过来。" }
+    {
+      id: "doudou", kind: "schnauzer", name: "豆豆", title: "雪纳瑞",
+      personality: "活泼、粘人", desc: "一叫就来，走到哪跟到哪，最喜欢扑到人身上蹭手。",
+      speed: 26, followChance: 0.85, wanderRadius: 5, idleBase: 1.1,
+      line: "豆豆把下巴搁在你鞋上，不走了。"
+    },
+    {
+      id: "meimei", kind: "corgi", name: "妹妹", title: "小土狗混柯基",
+      personality: "年纪大、很乖", desc: "花花的妈妈。不爱动，叫她会慢慢看你一眼，然后坐下。",
+      speed: 11, followChance: 0.15, wanderRadius: 2, idleBase: 4.5,
+      line: "妹妹慢慢走过来，坐下了。"
+    },
+    {
+      id: "huahua", kind: "tusong", name: "花花", title: "小土狗混土松",
+      personality: "年纪最小、魔丸", desc: "不听话，到处乱跑，偶尔叼走东西，互动也全看它心情。",
+      speed: 22, followChance: 0.25, wanderRadius: 8, idleBase: 1.8,
+      line: "花花绕着你跑了两圈，又跑开了。"
+    }
   ],
 
   // 连续点左上角「600天」5 次浮出来的话
@@ -103,7 +118,8 @@ window.ISLAND_CONTENT = {
     "岛上木牌里有「上岛成员」，能看到大家是在岛上、出海还是已下线",
     "右上角「地图」：找不到地方就打开看看",
     "点池塘可以喂鱼；沙滩上还藏着三个贝壳",
-    "岛上有三只狗：豆豆、妹妹、花花，点点它们",
+    "点小狗可以看好感度、摸摸、喂食、逗它玩（喂食会消耗鱼/螃蟹/海带）",
+    "出海后右下角可以钓鱼或捕猎，钓到的东西在右上角「角色」的储物袋里",
     "右上角按钮：切换白天和夜晚"
   ]
 };

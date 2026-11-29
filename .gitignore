@@ -39,3 +39,4 @@ data/checkins.json
 *.pem
 *.key
 data/island-members.json
+data/island-players.json

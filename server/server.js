@@ -37,6 +37,7 @@ const SETTINGS_SEED = path.join(DATA_DIR, "settings.seed.json");
 const CHECKINS_JSON = path.join(DATA_DIR, "checkins.json");
 const CHECKINS_SEED = path.join(DATA_DIR, "checkins.seed.json");
 const ISLAND_MEMBERS_JSON = path.join(DATA_DIR, "island-members.json");
+const ISLAND_PLAYERS_JSON = path.join(DATA_DIR, "island-players.json");
 
 const PHOTO_EXT = {
   ".jpg": "image/jpeg",
@@ -777,6 +778,226 @@ function handleIslandLeave(req, res) {
   });
 }
 
+/* ---------------------------- 宠物好感度 / 储物袋 ------------------------- */
+
+const ISLAND_ITEMS = {
+  fish_small: { name: "小鱼", food: 6, color: "#9EC6D8" },
+  fish_big: { name: "大鱼", food: 9, color: "#7FA8BC" },
+  kelp: { name: "海带", food: 4, color: "#6E8F5E" },
+  crab: { name: "螃蟹", food: 7, color: "#D08A6A" },
+  starfish: { name: "海星", food: 0, color: "#E8A0B0" },
+  pearl: { name: "珍珠", food: 0, color: "#F2EDE4" },
+  bottle: { name: "旧瓶子", food: 0, color: "#A8C3D8" }
+};
+
+const ISLAND_PET_IDS = ["doudou", "meimei", "huahua"];
+const ISLAND_PET_NAMES = { doudou: "豆豆", meimei: "妹妹", huahua: "花花" };
+const ISLAND_PET_MESSAGES = {
+  doudou: {
+    pet: "豆豆扑过来，把头塞进你手心里。",
+    feed: "豆豆三两下就吃完了，还舔了舔碗。",
+    play: "豆豆追着自己的尾巴转了三圈。"
+  },
+  meimei: {
+    pet: "妹妹安静地让你摸头，眼睛眯了起来。",
+    feed: "妹妹慢慢吃完，轻轻舔了舔你的手。",
+    play: "妹妹看了你一眼，没动，但尾巴摇了一下。"
+  },
+  huahua: {
+    pet: "花花扭来扭去，勉强让你摸了一下。",
+    feed: "花花叼起吃的就跑，绕了一圈又回来了。",
+    play: "花花叼着你的鞋带就跑了，根本不听话。"
+  }
+};
+
+let islandPlayers = {};
+let islandPlayersTimer = null;
+
+function islandLoadPlayers() {
+  try {
+    const data = JSON.parse(fs.readFileSync(ISLAND_PLAYERS_JSON, "utf8"));
+    if (data && typeof data === "object" && !Array.isArray(data)) islandPlayers = data;
+  } catch (error) {}
+}
+
+function islandSavePlayersSoon() {
+  if (islandPlayersTimer) return;
+  islandPlayersTimer = setTimeout(function () {
+    islandPlayersTimer = null;
+    try {
+      fs.writeFileSync(ISLAND_PLAYERS_JSON, JSON.stringify(islandPlayers, null, 2));
+    } catch (error) {}
+  }, 2000);
+}
+
+function islandPlayer(characterId) {
+  let player = islandPlayers[characterId];
+  if (!player || typeof player !== "object") {
+    player = { pets: {}, bag: {}, last: {} };
+    ISLAND_PET_IDS.forEach(function (id) {
+      player.pets[id] = { affection: 20 };
+    });
+    islandPlayers[characterId] = player;
+  }
+  ISLAND_PET_IDS.forEach(function (id) {
+    if (!player.pets[id]) player.pets[id] = { affection: 20 };
+    player.pets[id].affection = Math.max(0, Math.min(100, Number(player.pets[id].affection) || 0));
+  });
+  if (!player.bag || typeof player.bag !== "object") player.bag = {};
+  if (!player.last || typeof player.last !== "object") player.last = {};
+  return player;
+}
+
+function islandBagList(player) {
+  return Object.keys(player.bag)
+    .filter(function (id) { return ISLAND_ITEMS[id] && player.bag[id] > 0; })
+    .map(function (id) {
+      const item = ISLAND_ITEMS[id];
+      return { id: id, name: item.name, count: player.bag[id], food: item.food, color: item.color };
+    })
+    .sort(function (a, b) { return (b.food || 0) - (a.food || 0) || a.name.localeCompare(b.name); });
+}
+
+function islandPlayerPayload(characterId) {
+  const player = islandPlayer(characterId);
+  return { character: characterId, pets: player.pets, bag: islandBagList(player) };
+}
+
+function islandPickFood(player) {
+  let chosen = null;
+  Object.keys(player.bag).forEach(function (id) {
+    const item = ISLAND_ITEMS[id];
+    if (!item || !item.food || player.bag[id] <= 0) return;
+    if (!chosen || item.food < chosen.food) chosen = { id: id, food: item.food, name: item.name };
+  });
+  return chosen;
+}
+
+function islandFeedBonus(petId, food) {
+  if (petId === "doudou") return food + 1;
+  if (petId === "huahua") return food + 2;
+  return food;
+}
+
+function handleIslandPlayer(res, url) {
+  const character = islandSafeId(url.searchParams.get("character"));
+  if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
+  const player = islandPlayer(character);
+  islandSavePlayersSoon();
+  return sendJson(res, 200, { ok: true, player: islandPlayerPayload(character) });
+}
+
+function handleIslandPet(req, res) {
+  readBody(req, 4 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const petId = String(body.pet || "");
+    const action = String(body.action || "");
+    if (!character || ISLAND_PET_IDS.indexOf(petId) === -1 || ["pet", "feed", "play"].indexOf(action) === -1) {
+      return sendJson(res, 400, { ok: false, error: "bad request" });
+    }
+    const player = islandPlayer(character);
+    const pet = player.pets[petId];
+    let delta = 0;
+    let message = "";
+
+    if (action === "feed") {
+      const food = islandPickFood(player);
+      if (!food) return sendJson(res, 400, { ok: false, error: "no_food" });
+      player.bag[food.id] = player.bag[food.id] - 1;
+      if (player.bag[food.id] <= 0) delete player.bag[food.id];
+      delta = islandFeedBonus(petId, food.food);
+      message = "喂了一份" + food.name + "。" + (ISLAND_PET_MESSAGES[petId] || {}).feed;
+    } else if (action === "pet") {
+      delta = petId === "doudou" ? 5 : (petId === "meimei" ? 4 : 3);
+      if (petId === "huahua" && Math.random() < 0.25) delta = -2;
+      message = delta < 0 ? "花花不太想被摸，扭头躲开了。" : (ISLAND_PET_MESSAGES[petId] || {}).pet;
+    } else {
+      if (petId === "huahua") {
+        if (Math.random() < 0.4) { delta = -3; message = "花花不领情，扭头跑了。"; }
+        else { delta = 4; message = (ISLAND_PET_MESSAGES.huahua || {}).play; }
+      } else if (petId === "doudou") {
+        delta = 3;
+        message = (ISLAND_PET_MESSAGES.doudou || {}).play;
+      } else {
+        delta = 2;
+        message = (ISLAND_PET_MESSAGES.meimei || {}).play;
+      }
+    }
+
+    pet.affection = Math.max(0, Math.min(100, pet.affection + delta));
+    islandSavePlayersSoon();
+    return sendJson(res, 200, {
+      ok: true,
+      pet: petId,
+      affection: pet.affection,
+      delta: delta,
+      message: message,
+      player: islandPlayerPayload(character)
+    });
+  });
+}
+
+function islandPickLoot(kind) {
+  const tables = {
+    fish: [
+      ["fish_small", 46],
+      ["fish_big", 18],
+      ["kelp", 16],
+      ["bottle", 10],
+      ["crab", 10]
+    ],
+    net: [
+      ["crab", 30],
+      ["fish_small", 18],
+      ["starfish", 22],
+      ["kelp", 12],
+      ["pearl", 8],
+      ["bottle", 10]
+    ]
+  };
+  const table = tables[kind] || tables.fish;
+  let total = 0;
+  table.forEach(function (row) { total += row[1]; });
+  let roll = Math.random() * total;
+  for (let i = 0; i < table.length; i++) {
+    roll -= table[i][1];
+    if (roll <= 0) return table[i][0];
+  }
+  return table[0][0];
+}
+
+function handleIslandGather(req, res) {
+  readBody(req, 2 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const action = String(body.action || "");
+    if (!character || ["fish", "net"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
+    const player = islandPlayer(character);
+    const now = Date.now();
+    const cooldown = action === "fish" ? 2600 : 7000;
+    const last = Number(player.last[action] || 0);
+    if (now - last < cooldown) {
+      return sendJson(res, 429, { ok: false, error: "cooldown", wait: cooldown - (now - last) });
+    }
+    player.last[action] = now;
+    const itemId = islandPickLoot(action);
+    player.bag[itemId] = (player.bag[itemId] || 0) + 1;
+    islandSavePlayersSoon();
+    const item = ISLAND_ITEMS[itemId];
+    return sendJson(res, 200, {
+      ok: true,
+      action: action,
+      item: { id: itemId, name: item.name, count: player.bag[itemId], food: item.food },
+      player: islandPlayerPayload(character)
+    });
+  });
+}
+
 /* ---------------------------- 本地静态服务 ------------------------------- */
 
 function serveStatic(req, res, url) {
@@ -867,6 +1088,18 @@ const server = http.createServer(function (req, res) {
       return handleIslandMembers(res);
     }
 
+    if (url.pathname === "/api/island/player" && req.method === "GET") {
+      return handleIslandPlayer(res, url);
+    }
+
+    if (url.pathname === "/api/island/pet" && req.method === "POST") {
+      return handleIslandPet(req, res);
+    }
+
+    if (url.pathname === "/api/island/gather" && req.method === "POST") {
+      return handleIslandGather(req, res);
+    }
+
     if (url.pathname === "/api/island/interact" && req.method === "POST") {
       return handleIslandInteract(req, res);
     }
@@ -906,6 +1139,7 @@ loadStories();
 loadSettings();
 loadCheckins();
 islandLoadMembers();
+islandLoadPlayers();
 
 server.listen(PORT, function () {
   console.log("[600days] 服务已启动：http://127.0.0.1:" + PORT + (SERVE_STATIC ? "（含静态页面，本地预览用）" : ""));

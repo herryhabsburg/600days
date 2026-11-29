@@ -405,6 +405,9 @@
         id: def.id,
         kind: def.kind,
         name: def.name,
+        title: def.title || "",
+        personality: def.personality || "",
+        desc: def.desc || "",
         line: def.line,
         x: spot[0] * TILE + 8,
         y: spot[1] * TILE + 8,
@@ -412,7 +415,11 @@
         facing: 1,
         step: 0,
         timer: 1 + rand() * 2,
-        speed: 16 + rand() * 6
+        speed: def.speed || 18,
+        followChance: def.followChance == null ? 0.55 : def.followChance,
+        followRange: def.followRange || 150,
+        wanderRadius: def.wanderRadius == null ? 3 : def.wanderRadius,
+        idleBase: def.idleBase == null ? 2 : def.idleBase
       };
     });
   }
@@ -514,6 +521,7 @@
     }
     activeId = id;
     saveActive();
+    playerData = null;
     if (nextPos) {
       player.x = nextPos.x;
       player.y = nextPos.y;
@@ -758,7 +766,8 @@
       '<div class="char-create-row"><button class="pixel-btn" type="button" id="char-add">＋ 新建一个角色</button>' +
       (current ? '<button class="pixel-btn" type="button" id="char-edit">改名字 / 换样子</button>' : "") +
       "</div>" +
-      '<p class="chars-note">' + (remotes.length ? "岛上现在还有 " + remotes.length + " 个角色在线。" : "岛上暂时只有你，对方上岛后就能互相看见。") + " 不是当前角色的角色会自己在岛上散步。</p></div>";
+      '<p class="chars-note">' + (remotes.length ? "岛上现在还有 " + remotes.length + " 个角色在线。" : "岛上暂时只有你，对方上岛后就能互相看见。") + " 不是当前角色的角色会自己在岛上散步。</p>" +
+      '<div class="bag-section" id="bag-section"><p class="bag-empty">正在翻储物袋…</p></div></div>';
 
     Array.prototype.forEach.call(body.querySelectorAll("[data-preview]"), function (canvasEl) {
       var profile = profileById(canvasEl.getAttribute("data-preview"));
@@ -783,6 +792,7 @@
         showToast("现在由 " + profile.name + " 在岛上走");
       });
     });
+    loadBagSection(body);
     Array.prototype.forEach.call(body.querySelectorAll("[data-del-char]"), function (button) {
       button.addEventListener("click", async function () {
         var profile = profileById(button.getAttribute("data-del-char"));
@@ -2103,6 +2113,7 @@
     }
     updateCamera(1);
     updateHint();
+    updateBoatActions();
     if (typeof syncIsland === "function") syncIsland();
   }
 
@@ -3462,6 +3473,252 @@
     if (refresh) refresh.addEventListener("click", function () { renderMembers(body); });
   }
 
+  /* ------------------------------ 宠物好感度 ------------------------------ */
+
+  var selectedPetId = null;
+  var playerData = null;
+  var lastPetMessage = "";
+  var lastPetId = null;
+  var petActionBusy = false;
+  var gathering = false;
+  var gatheringKind = null;
+  var fishingEffect = null;
+
+  function petById(id) {
+    for (var i = 0; i < pets.length; i++) if (pets[i].id === id) return pets[i];
+    return null;
+  }
+
+  function paintPetPreview(canvasEl, pet) {
+    var set = sprites.pets && sprites.pets[pet.kind];
+    if (!set || !canvasEl) return;
+    var g = canvasEl.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    var sprite = set[0];
+    var scale = Math.max(1, Math.floor(Math.min(canvasEl.width / sprite.width, canvasEl.height / sprite.height)));
+    g.drawImage(sprite, Math.floor((canvasEl.width - sprite.width * scale) / 2), Math.floor((canvasEl.height - sprite.height * scale) / 2), sprite.width * scale, sprite.height * scale);
+  }
+
+  function affectionHearts(value) {
+    var filled = Math.max(0, Math.min(5, Math.round(value / 20)));
+    var text = "";
+    for (var i = 0; i < 5; i++) text += i < filled ? "♥" : "♡";
+    return text;
+  }
+
+  async function loadPlayerData(force) {
+    var profile = activeProfile();
+    if (!profile) return null;
+    if (playerData && playerData.character === profile.id && !force) return playerData;
+    if (!(await apiCheck())) return null;
+    try {
+      var data = await apiGet("/island/player?character=" + encodeURIComponent(profile.id));
+      playerData = data.player || null;
+      return playerData;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function renderPetPanelBody(body, pet, data) {
+    var affection = data && data.pets && data.pets[pet.id] ? data.pets[pet.id].affection : 20;
+    var bag = data ? data.bag || [] : [];
+    var food = bag.filter(function (item) { return item.food > 0; }).reduce(function (sum, item) { return sum + item.count; }, 0);
+    var note = lastPetMessage || pet.line || "汪。";
+    body.innerHTML = '<div class="pet-panel">' +
+      '<div class="pet-head"><canvas class="pet-preview" id="pet-preview" width="64" height="64"></canvas>' +
+        '<div class="pet-head-text"><h3 class="pet-name">' + esc(pet.name) + "</h3>" +
+        '<p class="pet-title">' + esc(pet.title || "") + "</p>" +
+        '<p class="pet-personality">' + esc(pet.personality || "") + "</p></div></div>" +
+      '<p class="pet-desc">' + esc(pet.desc || "") + "</p>" +
+      '<div class="affection-row"><span class="affection-label">好感度</span>' +
+        '<div class="affection-bar"><i style="width:' + Math.max(0, Math.min(100, affection)) + '%"></i></div>' +
+        '<span class="affection-value">' + Math.round(affection) + " / 100</span></div>" +
+      '<p class="affection-hearts">' + affectionHearts(affection) + "</p>" +
+      '<div class="pet-actions">' +
+        '<button class="pixel-btn small" type="button" data-pet-action="pet">摸摸</button>' +
+        '<button class="pixel-btn small" type="button" data-pet-action="feed"' + (food > 0 ? "" : " disabled") + ">喂食</button>" +
+        '<button class="pixel-btn small" type="button" data-pet-action="play">逗它玩</button>' +
+      "</div>" +
+      '<p class="pet-note" id="pet-note">' + esc(note) + "</p>" +
+      '<p class="pet-bag-note">' + (food > 0 ? "储物袋里有 " + food + " 份吃的（鱼 / 螃蟹 / 海带）。" : "储物袋里没有吃的，先去海上钓鱼或捕猎。") + "</p>" +
+      "</div>";
+    paintPetPreview(byId("pet-preview"), pet);
+    Array.prototype.forEach.call(body.querySelectorAll("[data-pet-action]"), function (button) {
+      button.addEventListener("click", function () {
+        petAction(button.getAttribute("data-pet-action"), pet, body);
+      });
+    });
+  }
+
+  async function renderPetPanel(body) {
+    var pet = petById(selectedPetId) || pets[0];
+    if (!pet) {
+      body.innerHTML = '<div class="empty-state"><p>小狗跑丢了…</p></div>';
+      return;
+    }
+    if (lastPetId !== pet.id) {
+      lastPetId = pet.id;
+      lastPetMessage = "";
+    }
+    body.innerHTML = '<p class="panel-note">小狗跑过来了…</p>';
+    var data = await loadPlayerData(true);
+    if (!state.panelOpen) return;
+    renderPetPanelBody(body, pet, data);
+  }
+
+  async function petAction(action, pet, body) {
+    if (petActionBusy) return;
+    if (!(await apiCheck())) {
+      showToast("本地预览不能互动：部署后或 node server/server.js --static 打开", true);
+      return;
+    }
+    var profile = activeProfile();
+    if (!profile) return;
+    petActionBusy = true;
+    try {
+      var response = await fetch("./api/island/pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, pet: pet.id, action: action })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "no_food") showToast("储物袋里没有吃的，先去海上钓鱼");
+        else showToast("小狗没理你，再试一次", true);
+        petActionBusy = false;
+        renderPetPanel(body);
+        return;
+      }
+      playerData = data.player || playerData;
+      lastPetMessage = (data.message || "") + (data.delta > 0 ? "（好感 +" + data.delta + "）" : data.delta < 0 ? "（好感 " + data.delta + "）" : "");
+      spawnHearts(pet.x, pet.y - 8, data.delta > 0 ? 5 : 2);
+      showToast(data.message || "汪。");
+      petActionBusy = false;
+      renderPetPanel(body);
+    } catch (error) {
+      petActionBusy = false;
+      showToast("没连上服务器，再试一次", true);
+    }
+  }
+
+  /* ------------------------------ 钓鱼 / 捕猎 ------------------------------ */
+
+  function updateBoatActions() {
+    var bar = byId("boat-actions");
+    if (!bar) return;
+    var show = player.sailing && !state.panelOpen && !state.creatorOpen && !interaction;
+    bar.hidden = !show;
+    if (!show) return;
+    var fish = byId("btn-fish");
+    var net = byId("btn-net");
+    if (fish) fish.disabled = gathering;
+    if (net) net.disabled = gathering;
+  }
+
+  async function gather(kind) {
+    if (!player.sailing || gathering || state.panelOpen || state.creatorOpen || interaction) return;
+    var profile = activeProfile();
+    if (!profile) return;
+    if (!(await apiCheck())) {
+      showToast("本地预览不能钓鱼：部署后或 node server/server.js --static 打开", true);
+      return;
+    }
+    gathering = true;
+    gatheringKind = kind;
+    fishingEffect = { kind: kind, start: performance.now() };
+    updateBoatActions();
+    showToast(kind === "fish" ? "甩竿了，等水面动…" : "下海捕猎…");
+    setTimeout(async function () {
+      var success = false;
+      try {
+        var response = await fetch("./api/island/gather", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ character: profile.id, action: kind })
+        });
+        var data = await response.json().catch(function () { return null; });
+        if (!response.ok || !data || !data.ok) {
+          if (data && data.error === "cooldown") showToast("水面还没静下来，等一会儿再试");
+          else showToast(kind === "fish" ? "这次什么都没钓到" : "这次什么都没捕到", true);
+        } else {
+          playerData = data.player || playerData;
+          showToast((kind === "fish" ? "钓到：" : "捕到：") + data.item.name + " ×1");
+          spawnHearts(player.x, player.y - 18, 3);
+          ripples.push({ x: player.x, y: player.y + 8, t: 0 });
+          success = true;
+        }
+      } catch (error) {
+        showToast("网断了，再试一次", true);
+      }
+      gathering = false;
+      gatheringKind = null;
+      fishingEffect = null;
+      updateBoatActions();
+    }, 1300);
+  }
+
+  function drawFishingEffect(ox, oy, t) {
+    if (!fishingEffect) return;
+    var x = player.x - ox;
+    var y = player.y - oy;
+    var p = Math.min(1, (performance.now() - fishingEffect.start) / 1300);
+    var tipX = x + 18;
+    var tipY = y - 4 + Math.sin(p * Math.PI) * 2;
+    ctx.strokeStyle = "rgba(255,249,240,.75)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x - 3), Math.round(y - 24));
+    ctx.lineTo(Math.round(tipX), Math.round(tipY));
+    ctx.stroke();
+    ctx.fillStyle = "#C98D94";
+    ctx.fillRect(Math.round(tipX) - 1, Math.round(tipY), 2, 2);
+    ctx.fillStyle = "#FFF9F0";
+    ctx.fillRect(Math.round(tipX) - 2, Math.round(tipY) + 2, 4, 1);
+    // 水花
+    if (p > 0.5) {
+      ctx.fillStyle = "rgba(220,242,238,.7)";
+      ctx.fillRect(Math.round(tipX) - 4, Math.round(tipY) + 3, 3, 1);
+      ctx.fillRect(Math.round(tipX) + 2, Math.round(tipY) + 4, 3, 1);
+    }
+  }
+
+  function loadBagSection(body) {
+    var section = byId("bag-section");
+    var profile = activeProfile();
+    if (!section || !profile) return;
+    if (!apiCheck) {
+      section.innerHTML = '<p class="bag-empty">储物袋在部署后可用。</p>';
+      return;
+    }
+    apiCheck().then(function (ok) {
+      if (!ok || !state.panelOpen || !byId("bag-section")) return;
+      apiGet("/island/player?character=" + encodeURIComponent(profile.id)).then(function (data) {
+        var sectionNow = byId("bag-section");
+        if (!sectionNow || !state.panelOpen) return;
+        var player = data.player;
+        playerData = player;
+        var bag = player.bag || [];
+        var items = bag.map(function (item) {
+          return '<div class="bag-item"><span class="bag-dot" style="background:' + esc(item.color || "#E8C6C9") + '"></span>' +
+            '<span class="bag-name">' + esc(item.name) + "</span>" +
+            '<span class="bag-count">×' + item.count + "</span></div>";
+        }).join("");
+        var petLine = pets.map(function (pet) {
+          var affection = player.pets && player.pets[pet.id] ? player.pets[pet.id].affection : 20;
+          return esc(pet.name) + " " + Math.round(affection);
+        }).join(" · ");
+        sectionNow.innerHTML = '<p class="bag-title">储物袋</p>' +
+          (items ? '<div class="bag-grid">' + items + "</div>" : '<p class="bag-empty">还是空的。出海后右下角可以钓鱼或捕猎，得到的东西会放进这里。</p>') +
+          '<p class="pet-affection-line">小狗好感：' + petLine + "</p>";
+      }).catch(function () {
+        var sectionNow = byId("bag-section");
+        if (sectionNow) sectionNow.innerHTML = '<p class="bag-empty">储物袋暂时打不开，等会儿再试。</p>';
+      });
+    });
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -3483,6 +3740,11 @@
     panelBody.innerHTML = '<p class="panel-note">正在打开…</p>';
     panelClose.focus();
 
+    if (id === "pet") {
+      var pet = petById(selectedPetId) || pets[0];
+      panelTitle.textContent = pet ? (pet.name + " · " + (pet.title || "小狗")) : "小狗";
+      return renderPetPanel(panelBody);
+    }
     if (id === "characters") {
       panelTitle.textContent = "角色";
       return renderCharacters(panelBody);
@@ -3777,10 +4039,12 @@
         if (pet.timer <= 0) {
           var px = Math.floor(player.x / TILE);
           var py = Math.floor(player.y / TILE);
-          var nearPlayer = !waterAtPixel(player.x, player.y) && Math.hypot(pet.x - player.x, pet.y - player.y) < 110;
-          var following = nearPlayer && rand() < 0.55;
-          var tx = following ? px + (rand() < 0.5 ? -1 : 1) : Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
-          var ty = following ? py + 1 : Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
+          var followRange = pet.followRange || 150;
+          var nearPlayer = !waterAtPixel(player.x, player.y) && Math.hypot(pet.x - player.x, pet.y - player.y) < followRange;
+          var following = nearPlayer && rand() < (pet.followChance == null ? 0.55 : pet.followChance);
+          var wander = pet.wanderRadius == null ? 3 : pet.wanderRadius;
+          var tx = following ? px + (rand() < 0.5 ? -1 : 1) : Math.round(pet.x / TILE) + Math.floor(rand() * (wander * 2 + 1)) - wander;
+          var ty = following ? py + 1 : Math.round(pet.y / TILE) + Math.floor(rand() * (wander * 2 + 1)) - wander;
           if (walkableLandTile(tx, ty)) {
             var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty, "land");
             if (path.length) {
@@ -3788,7 +4052,7 @@
               pet.moving = true;
             }
           }
-          pet.timer = 2 + rand() * 4;
+          pet.timer = (pet.idleBase == null ? 2 : pet.idleBase) + rand() * 2.5;
         }
         return;
       }
@@ -3904,8 +4168,9 @@
 
   function petInteract(pet) {
     if (!pet) return;
-    spawnHearts(pet.x, pet.y - 6, 4);
-    showToast(pet.name + "：" + (pet.line || "汪！"));
+    selectedPetId = pet.id;
+    lastPetMessage = "";
+    openPanel("pet");
   }
 
   /* ------------------------------ 名字标签 -------------------------------- */
@@ -4008,6 +4273,9 @@
 
     // 互动动画
     if (interaction) drawInteraction(ox, oy, t);
+
+    // 钓鱼 / 捕猎
+    if (fishingEffect) drawFishingEffect(ox, oy, t);
 
     // 名字标签
     updateNameLabels(off);
@@ -4192,6 +4460,7 @@
     lastTime = now;
 
     updateInteraction(dt);
+    updateBoatActions();
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
@@ -4229,6 +4498,10 @@
     bindEmoteMenu();
     var dockButton = byId("dock-action");
     if (dockButton) dockButton.addEventListener("click", chooseDockAction);
+    var fishButton = byId("btn-fish");
+    if (fishButton) fishButton.addEventListener("click", function () { gather("fish"); });
+    var netButton = byId("btn-net");
+    if (netButton) netButton.addEventListener("click", function () { gather("net"); });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) syncIsland();
     });
@@ -4242,7 +4515,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

@@ -1779,3 +1779,205 @@ button { font-family: inherit; }
   .dock-action { bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)); }
   .emote-banner { bottom: max(140px, calc(env(safe-area-inset-bottom) + 128px)); }
 }
+
+/* ==========================================================================
+   v9 · 宠物好感度 / 储物袋 / 海上钓鱼
+   ========================================================================== */
+
+.boat-actions {
+  position: absolute;
+  right: 12px;
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px));
+  z-index: 11;
+  display: flex;
+  gap: 8px;
+}
+
+.boat-actions .pixel-btn {
+  min-height: 40px;
+  padding: 7px 12px;
+  border-width: 3px;
+  background: var(--paper);
+  box-shadow: 3px 3px 0 rgba(75, 58, 58, .28);
+}
+
+.boat-actions .pixel-btn:disabled { opacity: .45; cursor: wait; }
+
+/* 宠物面板 */
+.pet-panel { max-width: 420px; margin: 0 auto; }
+
+.pet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.pet-preview {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  background: rgba(232, 198, 201, .28);
+  border: 2px solid rgba(75, 58, 58, .2);
+}
+
+.pet-head-text { min-width: 0; }
+
+.pet-name {
+  margin: 0 0 3px;
+  font-family: var(--font-pixel);
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+.pet-title {
+  margin: 0 0 3px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.pet-personality {
+  margin: 0;
+  color: var(--rose);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.pet-desc {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.affection-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+
+.affection-label {
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.affection-bar {
+  flex: 1 1 auto;
+  height: 14px;
+  border: 3px solid var(--ink);
+  background: var(--pink);
+}
+
+.affection-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--rose);
+  transition: width .3s steps(4);
+}
+
+.affection-value {
+  min-width: 3.5em;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  text-align: right;
+}
+
+.affection-hearts {
+  margin: 0 0 14px;
+  min-height: 1.4em;
+  color: var(--rose);
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.pet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pet-note {
+  min-height: 2.6em;
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.pet-bag-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 1px;
+}
+
+/* 储物袋 */
+.bag-section { margin-top: 18px; padding-top: 14px; border-top: 2px dashed rgba(75, 58, 58, .25); }
+
+.bag-title {
+  margin: 0 0 9px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.bag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.bag-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  font-size: 12px;
+}
+
+.bag-dot {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink);
+}
+
+.bag-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bag-count { color: var(--ink-soft); font-family: var(--font-pixel); font-size: 11px; }
+
+.bag-empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 1px;
+}
+
+.pet-affection-line {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 1px;
+}
+
+@media (max-width: 640px) {
+  .boat-actions { right: 10px; bottom: max(92px, calc(env(safe-area-inset-bottom) + 80px)); }
+  .bag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
