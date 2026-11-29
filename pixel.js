@@ -2824,7 +2824,7 @@
   }
 
   async function uploadOne(file, kind, purpose) {
-    var code = await ensureCode("添加照片/视频要输入管理密码（600days）。");
+    var code = await ensureCode("添加照片/视频要输入管理密码。");
     if (!code) return null;
     try {
       var data = await uploadFile(file, kind, function (progress) {
