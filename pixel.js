@@ -4232,10 +4232,7 @@
   function updateWeatherAdminVisibility() {
     var button = byId("btn-weather-admin");
     if (!button) return;
-    var boatBar = byId("boat-actions");
-    var pondButton = byId("btn-pond");
-    var occupied = (boatBar && !boatBar.hidden) || (pondButton && !pondButton.hidden);
-    button.hidden = occupied || isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
+    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
   }
 
   function openWeatherAdmin() {

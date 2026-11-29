@@ -2888,7 +2888,7 @@ button { font-family: inherit; }
 .weather-admin {
   position: absolute;
   right: 10px;
-  bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px));
+  bottom: max(140px, calc(env(safe-area-inset-bottom) + 132px));
   z-index: 11;
   min-height: 38px;
   padding: 7px 12px;
@@ -3013,7 +3013,7 @@ button { font-family: inherit; }
 }
 
 @media (max-width: 640px) {
-  .weather-admin { right: 10px; bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px)); }
+  .weather-admin { right: 10px; bottom: max(134px, calc(env(safe-area-inset-bottom) + 126px)); }
 }
 
 /* v23 · 睡觉小屋 / 睡觉条 */
