@@ -1839,3 +1839,32 @@ body.lb-open { overflow: hidden; }
   .day-moods { flex-direction: row; gap: 16px; }
   .day-mood { flex: 1 1 0; }
 }
+
+/* 已上传照片/视频卡片上的删除按钮 */
+.gallery-cell,
+.video-cell { position: relative; }
+
+.tile-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 251, 246, .9);
+  color: var(--rose-deep);
+  font-family: var(--font-sans);
+  font-size: .95rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(94, 66, 58, .18);
+  transition: background .2s ease, transform .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tile-del:hover { background: #FFFCF8; transform: scale(1.06); }

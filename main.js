@@ -672,11 +672,15 @@
   }
 
   function photoTile(item, isNew) {
-    return '<button class="gallery-tile' + (isNew ? " is-new" : "") +
+    return '<div class="gallery-cell">' +
+      '<button class="gallery-tile' + (isNew ? " is-new" : "") +
       '" type="button" data-id="' + esc(item.id) +
       '" aria-label="查看照片：' + esc(item.caption || "照片") + '">' +
       '<img src="' + esc(item.src) + '" alt="' + esc(item.caption || "") +
-      '" loading="lazy" decoding="async"></button>';
+      '" loading="lazy" decoding="async"></button>' +
+      '<button class="tile-del" type="button" data-del-id="' + esc(item.id) +
+      '" aria-label="删除这张照片">×</button>' +
+      '</div>';
   }
 
   function placeholderTile(placeholder) {
@@ -728,7 +732,20 @@
       });
     }
 
-    grid.addEventListener("click", function (event) {
+    grid.addEventListener("click", async function (event) {
+      var deleteBtn = event.target.closest("[data-del-id]");
+      if (deleteBtn) {
+        var deleteId = deleteBtn.getAttribute("data-del-id");
+        var deleteItem = state.photos.find(function (item) { return item.id === deleteId; });
+        if (!deleteItem) return;
+        var removed = await deleteMedia(deleteItem);
+        if (removed) {
+          state.photos = state.photos.filter(function (item) { return item.id !== deleteId; });
+          render();
+        }
+        return;
+      }
+
       var tile = event.target.closest(".gallery-tile");
       if (!tile) return;
 
@@ -766,11 +783,15 @@
     var uploadBtn = $("[data-action='upload-video']");
 
     function videoCard(item) {
-      return '<button class="video-card" type="button" data-id="' + esc(item.id) +
+      return '<div class="video-cell">' +
+        '<button class="video-card" type="button" data-id="' + esc(item.id) +
         '" aria-label="播放视频：' + esc(item.caption || "视频") + '">' +
         '<video src="' + esc(item.src) + '#t=0.1" muted playsinline preload="metadata"></video>' +
         '<span class="video-play" aria-hidden="true">▶</span>' +
-        '<span class="video-name">' + esc(item.caption || "视频") + "</span></button>";
+        '<span class="video-name">' + esc(item.caption || "视频") + "</span></button>" +
+        '<button class="tile-del" type="button" data-del-id="' + esc(item.id) +
+        '" aria-label="删除这段视频">×</button>' +
+        '</div>';
     }
 
     function emptyTile() {
@@ -807,9 +828,22 @@
 
     if (uploadBtn) uploadBtn.addEventListener("click", chooseVideos);
 
-    grid.addEventListener("click", function (event) {
+    grid.addEventListener("click", async function (event) {
       if (event.target.closest("[data-action='empty-upload']")) {
         chooseVideos();
+        return;
+      }
+
+      var deleteBtn = event.target.closest("[data-del-id]");
+      if (deleteBtn) {
+        var deleteId = deleteBtn.getAttribute("data-del-id");
+        var deleteItem = state.videos.find(function (item) { return item.id === deleteId; });
+        if (!deleteItem) return;
+        var removed = await deleteMedia(deleteItem);
+        if (removed) {
+          state.videos = state.videos.filter(function (item) { return item.id !== deleteId; });
+          render();
+        }
         return;
       }
       var card = event.target.closest(".video-card");
