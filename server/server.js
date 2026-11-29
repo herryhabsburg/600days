@@ -663,9 +663,10 @@ function handleIslandSync(req, res) {
       sailing: !!body.sailing,
       seen: now
     });
+    const wasMember = !!islandMembers[id];
     islandRemember(islandPresence.get(session));
     if (!previous) {
-      islandChatPush("system", "", name + " 上岛了");
+      islandChatPush("system", "", name + (wasMember ? " 上岛了" : " 上岛了，先去祝福墙写句祝福吧（写完能领贝壳币）"));
     } else if (!!previous.sailing !== !!body.sailing) {
       islandChatPush("system", "", name + (body.sailing ? " 出海了" : " 回到岛上了"));
     }
@@ -1598,6 +1599,7 @@ function handleIslandChatPost(req, res) {
 
 let islandBlessings = [];
 let islandBlessingsTimer = null;
+const ISLAND_BLESS_REWARD = 10;
 
 function islandBlessingsLoad() {
   try {
@@ -1629,6 +1631,7 @@ function handleIslandBlessingsPost(req, res) {
     if (!character || !text) return sendJson(res, 400, { ok: false, error: "bad request" });
     const member = islandMembers[character];
     if (!member) return sendJson(res, 403, { ok: false, error: "join first" });
+    const alreadyBlessed = islandBlessings.some(function (item) { return item.character === character; });
     islandBlessings = islandBlessings.filter(function (item) { return item.character !== character; });
     islandBlessings.push({
       character: character,
@@ -1638,9 +1641,21 @@ function handleIslandBlessingsPost(req, res) {
       text: text,
       at: Date.now()
     });
+    let reward = 0;
+    if (!alreadyBlessed) {
+      const player = islandPlayer(character);
+      reward = ISLAND_BLESS_REWARD;
+      player.coins = Number(player.coins || 0) + reward;
+      islandSavePlayersSoon();
+    }
     islandBlessingsSaveSoon();
-    islandChatPush("system", "", member.name + " 在祝福墙写了一句祝福");
-    return sendJson(res, 200, { ok: true, blessings: islandBlessings.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); }) });
+    islandChatPush("system", "", member.name + " 在祝福墙写了一句祝福" + (reward ? "，领到了 " + reward + " 枚贝壳币" : ""));
+    return sendJson(res, 200, {
+      ok: true,
+      reward: reward,
+      player: islandPlayerPayload(character),
+      blessings: islandBlessings.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); })
+    });
   });
 }
 

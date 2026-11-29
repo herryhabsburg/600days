@@ -702,6 +702,7 @@
     syncIsland();
     updateChatVisibility();
     loadCoinSpots();
+    setTimeout(checkBlessingNotice, 900);
   }
 
   function bindCreator() {
@@ -749,6 +750,7 @@
       startPresenceSync();
       updateChatVisibility();
       loadCoinSpots();
+      setTimeout(checkBlessingNotice, 900);
     } else {
       stopPresenceSync();
       updateChatVisibility();
@@ -3783,7 +3785,13 @@
           });
           var result = await response.json().catch(function () { return null; });
           if (!response.ok || !result || !result.ok) throw new Error("fail");
-          showToast("写好了");
+          if (result.reward) {
+            playerData = result.player || playerData;
+            hideBlessingNotice();
+            showToast("祝福写好了，领到 " + result.reward + " 枚贝壳币");
+          } else {
+            showToast("写好了");
+          }
           renderBlessings(body);
         } catch (error) {
           showToast("没写上去，再试一次", true);
@@ -4031,6 +4039,48 @@
     });
     var refresh = byId("members-refresh");
     if (refresh) refresh.addEventListener("click", function () { renderMembers(body); });
+  }
+
+  /* ------------------------------ 上岛公告 -------------------------------- */
+
+  var blessingNoticeShown = false;
+  var blessingNoticeLoading = false;
+
+  function showBlessingNotice() {
+    var layer = byId("notice-layer");
+    if (!layer) return;
+    var config = (C.blessingNotice) || {};
+    var title = byId("notice-title");
+    var text = byId("notice-text");
+    var ok = byId("notice-ok");
+    var later = byId("notice-later");
+    if (title) title.textContent = config.subtitle || "新上岛的人，先去祝福墙";
+    if (text) text.textContent = config.text || "先去祝福墙写一句祝福，写完可以领贝壳币。";
+    if (ok) ok.textContent = config.ok || "这就去";
+    if (later) later.textContent = config.later || "稍后再去";
+    layer.hidden = false;
+    blessingNoticeShown = true;
+  }
+
+  function hideBlessingNotice() {
+    var layer = byId("notice-layer");
+    if (layer) layer.hidden = true;
+    blessingNoticeShown = false;
+  }
+
+  async function checkBlessingNotice() {
+    if (blessingNoticeLoading) return;
+    var profile = activeProfile();
+    if (!profile || state.creatorOpen) return;
+    blessingNoticeLoading = true;
+    try {
+      if (!(await apiCheck())) { blessingNoticeLoading = false; return; }
+      var data = await apiGet("/island/blessings");
+      var mine = (data.blessings || []).some(function (item) { return item.character === profile.id; });
+      if (mine) hideBlessingNotice();
+      else if (!blessingNoticeShown) showBlessingNotice();
+    } catch (error) {}
+    blessingNoticeLoading = false;
   }
 
   /* ------------------------------ 世界聊天 -------------------------------- */
@@ -5375,6 +5425,10 @@
     bindEmoteMenu();
     initChat();
     updateChatVisibility();
+    var noticeOk = byId("notice-ok");
+    if (noticeOk) noticeOk.addEventListener("click", hideBlessingNotice);
+    var noticeLater = byId("notice-later");
+    if (noticeLater) noticeLater.addEventListener("click", hideBlessingNotice);
     var dockButton = byId("dock-action");
     if (dockButton) dockButton.addEventListener("click", chooseDockAction);
     var fishButton = byId("btn-fish");
@@ -5399,7 +5453,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

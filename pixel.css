@@ -2467,3 +2467,55 @@ button { font-family: inherit; }
   font-size: 9px;
   padding: 1px 4px;
 }
+
+/* v14 · 上岛公告 */
+.notice-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 94;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(35, 31, 58, .72);
+}
+
+.notice-card {
+  width: min(92vw, 440px);
+  padding: 20px 18px 18px;
+  border: 4px solid var(--ink);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 25px, rgba(75, 58, 58, .06) 25px 26px),
+    var(--paper);
+  box-shadow: 9px 9px 0 rgba(30, 24, 24, .4);
+}
+
+.notice-kicker {
+  margin: 0 0 8px;
+  color: var(--rose);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 4px;
+}
+
+.notice-title {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+.notice-text {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 2;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
