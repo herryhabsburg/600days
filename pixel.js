@@ -1020,6 +1020,7 @@
       (data.events || []).forEach(handleRemoteEvent);
       applyChatMessages(data.chat || []);
       if (typeof data.chatCursor === "number") chatSince = data.chatCursor;
+      applyFriendRequests(data.requests || []);
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -1079,7 +1080,9 @@
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) throw new Error("fail");
       spawnHearts(remote.x, remote.y - 18, 4);
-      showToast("你和 " + remote.name + " 成为好友了");
+      if (data.already) showToast("你们已经是好友了");
+      else if (data.accepted) showToast("你同意了对方的好友申请，你们成为好友了");
+      else showToast("好友申请已发送，等 " + remote.name + " 同意");
     } catch (error) {
       showToast("没加成好友，再试一次", true);
     }
@@ -1099,7 +1102,8 @@
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
-        if (data && data.error === "no_coins") showToast("贝壳币不够，先去商店卖点东西");
+        if (data && data.error === "not_friends") showToast("要先加好友，等对方同意之后才能送钱");
+        else if (data && data.error === "no_coins") showToast("贝壳币不够，先去商店卖点东西");
         else showToast("钱没送出去，再试一次", true);
         return;
       }
@@ -1109,6 +1113,18 @@
     } catch (error) {
       showToast("礼物没送出去，再试一次", true);
     }
+  }
+
+  var seenFriendRequests = {};
+
+  function applyFriendRequests(list) {
+    (list || []).forEach(function (request) {
+      if (!request || !request.id) return;
+      var key = request.id + "@" + (request.at || 0);
+      if (seenFriendRequests[key]) return;
+      seenFriendRequests[key] = true;
+      showToast(request.name + " 想加你为好友，打开「角色」→「好友 / 私信」处理");
+    });
   }
 
   function handleRemoteEvent(event) {
@@ -3710,15 +3726,27 @@
     if (!profile) return;
     body.innerHTML = '<p class="panel-note">正在翻好友列表…</p>';
     var friends = [];
+    var requests = [];
+    var outgoing = [];
     if (await apiCheck()) {
       try {
         var data = await apiGet("/island/social?character=" + encodeURIComponent(profile.id));
         friends = data.friends || [];
+        requests = data.requests || [];
+        outgoing = data.outgoing || [];
       } catch (error) {}
     }
-    if (!state.panelOpen || !byId("social-refresh")) {
-      // panel may have been closed; still render below
-    }
+    var requestRows = requests.map(function (request) {
+      return '<div class="friend-row is-request">' +
+        '<canvas class="friend-avatar" data-req-preview="' + esc(request.id) + '" width="38" height="52"></canvas>' +
+        '<div class="friend-meta"><span class="friend-name">' + esc(request.name) + "</span>" +
+        '<span class="friend-sub">想加你为好友</span></div>' +
+        '<div class="request-actions"><button class="pixel-btn small" type="button" data-accept="' + esc(request.id) + '">同意</button>' +
+        '<button class="pixel-btn small" type="button" data-decline="' + esc(request.id) + '">拒绝</button></div></div>';
+    }).join("");
+    var outgoingText = outgoing.length
+      ? "等待对方同意：" + outgoing.map(function (item) { return esc(item.name); }).join("、")
+      : "";
     var rows = friends.map(function (friend) {
       return '<div class="friend-row" data-friend="' + esc(friend.id) + '">' +
         '<canvas class="friend-avatar" data-friend-preview="' + esc(friend.id) + '" width="38" height="52"></canvas>' +
@@ -3729,14 +3757,45 @@
     }).join("");
 
     body.innerHTML = '<div class="social-wrap">' +
-      '<div class="members-head"><span class="members-count">好友 ' + friends.length + " 个</span>" +
+      '<div class="members-head"><span class="members-count">好友 ' + friends.length + " 个" + (requests.length ? " · " + requests.length + " 个申请" : "") + "</span>" +
       '<button class="pixel-btn small" type="button" id="social-refresh">刷新</button></div>' +
-      (rows ? '<div class="friend-list">' + rows + "</div>" : '<p class="social-empty">还没有好友。<br>在岛上点对方的角色，选「加好友」，就能在这里看到 TA 和私信了。</p>') +
-      '<p class="members-note">互动、送礼都会增加你们之间的好感度；点击好友可以私信。</p></div>';
+      (requestRows ? '<p class="bag-title">好友申请</p><div class="friend-list">' + requestRows + "</div>" : "") +
+      (outgoingText ? '<p class="members-note">' + outgoingText + "</p>" : "") +
+      (rows ? '<p class="bag-title">我的好友</p><div class="friend-list">' + rows + "</div>" : '<p class="social-empty">还没有好友。<br>在岛上点对方的角色，选「加好友」，等对方同意后就会出现在这里。</p>') +
+      '<p class="members-note">在岛上互动、送钱都会增加好感；成为好友后能私信。</p></div>';
 
+    requests.forEach(function (request) {
+      var canvasEl = body.querySelector('[data-req-preview="' + request.id + '"]');
+      if (canvasEl) paintAvatarCanvas(canvasEl, request.gender, request.lookId);
+    });
     friends.forEach(function (friend) {
       var canvasEl = body.querySelector('[data-friend-preview="' + friend.id + '"]');
       if (canvasEl) paintAvatarCanvas(canvasEl, friend.gender, friend.lookId);
+    });
+    function respond(request, accept) {
+      fetch("./api/island/friend/respond", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, from: request.id, accept: accept })
+      }).then(function (response) {
+        return response.json().catch(function () { return null; });
+      }).then(function (result) {
+        if (!result || !result.ok) { showToast("没处理成，再试一次", true); return; }
+        showToast(accept ? "你们成为好友了" : "已拒绝这次好友申请");
+        renderSocial(body);
+      }).catch(function () { showToast("没处理成，再试一次", true); });
+    }
+    Array.prototype.forEach.call(body.querySelectorAll("[data-accept]"), function (button) {
+      button.addEventListener("click", function () {
+        var request = requests.filter(function (item) { return item.id === button.getAttribute("data-accept"); })[0];
+        if (request) respond(request, true);
+      });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("[data-decline]"), function (button) {
+      button.addEventListener("click", function () {
+        var request = requests.filter(function (item) { return item.id === button.getAttribute("data-decline"); })[0];
+        if (request) respond(request, false);
+      });
     });
     Array.prototype.forEach.call(body.querySelectorAll("[data-friend]"), function (row) {
       row.addEventListener("click", function () {

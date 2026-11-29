@@ -677,6 +677,7 @@ function handleIslandSync(req, res) {
     islandPresence.forEach(function (entry, key) {
       if (key !== session) characters.push(islandPresencePayload(entry));
     });
+    const requests = islandIncomingRequests(id);
     const events = islandEvents.filter(function (event) {
       return event.id > since && (event.toSession === session || event.fromSession === session);
     });
@@ -690,6 +691,7 @@ function handleIslandSync(req, res) {
       events: events,
       chat: chat,
       chatCursor: islandChatSeq - 1,
+      requests: requests,
       cursor: islandEventSeq - 1
     });
   });
@@ -897,6 +899,60 @@ const ISLAND_PET_LINES = {
 };
 
 const ISLAND_PET_COOLDOWN = { pet: 8000, play: 8000, feed: 1800 };
+
+// 更多随机语录（在基础语录上继续加）
+ISLAND_PET_LINES.doudou.pet.push(
+  "豆豆激动得原地转圈，差点把自己绊倒。",
+  "豆豆把脑袋往你手心里拱，尾巴摇得像小马达。",
+  "豆豆趴下来，把肚皮翻给你，眼睛一直看着你。",
+  "豆豆用鼻尖碰了碰你的手，又轻轻舔了一下。"
+);
+ISLAND_PET_LINES.doudou.feed.push(
+  "豆豆吃得太急噎了一下，又马上埋头继续。",
+  "豆豆吃完在地上打了个滚，把碗都踢歪了。"
+);
+ISLAND_PET_LINES.doudou.play.push(
+  "豆豆把球拱到你脚边，退后两步等你扔。",
+  "豆豆在草地上疯跑一圈，回来时嘴里还叼着草。",
+  "豆豆假装自己是小马，绕着你哒哒哒跑。"
+);
+ISLAND_PET_LINES.meimei.pet.push(
+  "妹妹把下巴搭在你的鞋上，慢慢闭上眼睛。",
+  "妹妹轻轻叹了口气，往你手边又靠了靠。",
+  "妹妹的尾巴在地面上扫了两下，算是回应。",
+  "妹妹很配合地抬起头，让你摸到耳朵后面。"
+);
+ISLAND_PET_LINES.meimei.feed.push(
+  "妹妹慢慢吃完，把碗推到一边，趴下晒太阳。",
+  "妹妹吃完舔了舔鼻子，安静地看着你。"
+);
+ISLAND_PET_LINES.meimei.play.push(
+  "妹妹陪你坐了一会儿，把头靠在你腿上。",
+  "妹妹慢慢地跟着你走了一小段，又坐下了。",
+  "妹妹看你拿着树枝，还是给面子地闻了闻。"
+);
+ISLAND_PET_LINES.huahua.pet.push(
+  "花花在你手底下扭成一条，像一条不情愿的毛巾。",
+  "花花突然舔了你一下，又装作什么都没发生。",
+  "花花把屁股对着你，过两秒又自己转回来。"
+);
+ISLAND_PET_LINES.huahua.petBad.push(
+  "花花打了个喷嚏，甩甩头走了。",
+  "花花假装没看见你，跑去闻别的东西。"
+);
+ISLAND_PET_LINES.huahua.feed.push(
+  "花花护着碗吃，谁也不许靠近。",
+  "花花吃一半突然抬头看你，像在确认你不会抢。"
+);
+ISLAND_PET_LINES.huahua.play.push(
+  "花花把树枝抢走，绕着树跑了一圈又一圈。",
+  "花花突然开始原地转圈，把自己转得东倒西歪。",
+  "花花蹦起来想咬你的袖子，没够着又开始蹦。"
+);
+ISLAND_PET_LINES.huahua.playBad.push(
+  "花花玩到一半突然趴下，怎么叫都不动了。",
+  "花花把头扭到一边，假装听不懂你说话。"
+);
 
 function islandPickLine(petId, action, bad) {
   const set = ISLAND_PET_LINES[petId] || {};
@@ -1244,7 +1300,7 @@ function islandPairKey(a, b) {
 function islandPair(a, b) {
   const key = islandPairKey(a, b);
   if (!islandSocial.pairs[key]) {
-    islandSocial.pairs[key] = { members: [a, b], favor: 0, friends: false, messages: [] };
+    islandSocial.pairs[key] = { members: [a, b], favor: 0, friends: false, requestFrom: null, requestAt: 0, messages: [] };
   }
   return islandSocial.pairs[key];
 }
@@ -1285,10 +1341,49 @@ function islandFriendList(character) {
   return friends;
 }
 
+function islandIncomingRequests(character) {
+  const list = [];
+  Object.keys(islandSocial.pairs).forEach(function (key) {
+    const pair = islandSocial.pairs[key];
+    if (!pair || pair.friends || !pair.requestFrom) return;
+    if (pair.requestFrom === character || pair.members.indexOf(character) === -1) return;
+    const from = pair.requestFrom;
+    const member = islandMembers[from];
+    if (!member) return;
+    list.push({
+      id: from,
+      name: member.name,
+      gender: member.gender,
+      lookId: member.lookId,
+      at: pair.requestAt || 0
+    });
+  });
+  list.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  return list;
+}
+
+function islandOutgoingRequests(character) {
+  const list = [];
+  Object.keys(islandSocial.pairs).forEach(function (key) {
+    const pair = islandSocial.pairs[key];
+    if (!pair || pair.friends || pair.requestFrom !== character) return;
+    const toId = pair.members[0] === character ? pair.members[1] : pair.members[0];
+    const member = islandMembers[toId];
+    if (!member) return;
+    list.push({ id: toId, name: member.name, at: pair.requestAt || 0 });
+  });
+  return list;
+}
+
 function handleIslandSocial(res, url) {
   const character = islandSafeId(url.searchParams.get("character"));
   if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
-  return sendJson(res, 200, { ok: true, friends: islandFriendList(character) });
+  return sendJson(res, 200, {
+    ok: true,
+    friends: islandFriendList(character),
+    requests: islandIncomingRequests(character),
+    outgoing: islandOutgoingRequests(character)
+  });
 }
 
 function handleIslandDmGet(res, url) {
@@ -1329,13 +1424,53 @@ function handleIslandFriend(req, res) {
     if (!character || !target || character === target) return sendJson(res, 400, { ok: false, error: "bad request" });
     if (!islandMembers[target]) return sendJson(res, 404, { ok: false, error: "not found" });
     const pair = islandPair(character, target);
-    if (!pair.friends) {
+    if (pair.friends) {
+      return sendJson(res, 200, { ok: true, friends: islandFriendList(character), already: true });
+    }
+    if (pair.requestFrom && pair.requestFrom !== character) {
       pair.friends = true;
+      pair.requestFrom = null;
+      pair.requestAt = 0;
       pair.favor = Math.min(100, (pair.favor || 0) + 2);
       islandSocialSaveSoon();
       islandChatPush("system", "", islandNameOf(character) + " 和 " + islandNameOf(target) + " 成为了好友");
+      return sendJson(res, 200, { ok: true, accepted: true, friends: islandFriendList(character) });
     }
-    return sendJson(res, 200, { ok: true, friends: islandFriendList(character) });
+    if (pair.requestFrom === character) {
+      return sendJson(res, 200, { ok: true, pending: true, requests: islandOutgoingRequests(character) });
+    }
+    pair.requestFrom = character;
+    pair.requestAt = Date.now();
+    islandSocialSaveSoon();
+    return sendJson(res, 200, { ok: true, pending: true, requests: islandOutgoingRequests(character) });
+  });
+}
+
+function handleIslandFriendRespond(req, res) {
+  readBody(req, 2 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const from = islandSafeId(body.from);
+    const accept = !!body.accept;
+    if (!character || !from || character === from) return sendJson(res, 400, { ok: false, error: "bad request" });
+    const pair = islandPair(character, from);
+    if (pair.requestFrom !== from) return sendJson(res, 400, { ok: false, error: "no request" });
+    pair.requestFrom = null;
+    pair.requestAt = 0;
+    if (accept) {
+      pair.friends = true;
+      pair.favor = Math.min(100, (pair.favor || 0) + 2);
+      islandChatPush("system", "", islandNameOf(character) + " 和 " + islandNameOf(from) + " 成为了好友");
+    }
+    islandSocialSaveSoon();
+    return sendJson(res, 200, {
+      ok: true,
+      accepted: accept,
+      friends: islandFriendList(character),
+      requests: islandIncomingRequests(character)
+    });
   });
 }
 
@@ -1349,6 +1484,7 @@ function handleIslandGift(req, res) {
     if (!character || !target || character === target) return sendJson(res, 400, { ok: false, error: "bad request" });
     const sender = islandPlayer(character);
     const receiver = islandPlayer(target);
+    if (!islandPair(character, target).friends) return sendJson(res, 403, { ok: false, error: "not_friends" });
     if (sender.coins < ISLAND_GIFT_COINS) return sendJson(res, 400, { ok: false, error: "no_coins" });
     sender.coins -= ISLAND_GIFT_COINS;
     receiver.coins += ISLAND_GIFT_COINS;
@@ -1547,6 +1683,10 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/friend" && req.method === "POST") {
       return handleIslandFriend(req, res);
+    }
+
+    if (url.pathname === "/api/island/friend/respond" && req.method === "POST") {
+      return handleIslandFriendRespond(req, res);
     }
 
     if (url.pathname === "/api/island/gift" && req.method === "POST") {

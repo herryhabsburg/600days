@@ -2429,3 +2429,9 @@ button { font-family: inherit; }
   .wheel-layer { padding: 10px; }
   .wheel-panel { padding: 14px 12px; }
 }
+
+.request-actions { display: flex; align-items: center; gap: 5px; }
+
+.friend-row.is-request { background: #FDF0F0; border-color: var(--rose2); }
+
+.friend-row.is-request .friend-name { color: var(--rose2); }
