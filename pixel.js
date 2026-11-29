@@ -4228,7 +4228,10 @@
   function updateWeatherAdminVisibility() {
     var button = byId("btn-weather-admin");
     if (!button) return;
-    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
+    var boatBar = byId("boat-actions");
+    var pondButton = byId("btn-pond");
+    var occupied = (boatBar && !boatBar.hidden) || (pondButton && !pondButton.hidden);
+    button.hidden = occupied || isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
   }
 
   function openWeatherAdmin() {
@@ -5600,10 +5603,12 @@
     } else if (type === "hot") {
       ctx.fillStyle = "rgba(255,160,90,.08)";
       ctx.fillRect(0, 0, view.w, view.h);
-      ctx.fillStyle = "rgba(255,210,150,.18)";
-      for (var k = 0; k < 5; k++) {
-        var hy = (view.h - 12 - k * 9 + Math.sin(t * 1.8 + k) * 1.5);
-        ctx.fillRect(0, Math.round(hy), view.w, 1);
+      // 热浪用短小的波纹，不画整屏横线，避免看起来像五根 bug 线
+      ctx.fillStyle = "rgba(255,225,170,.09)";
+      for (var k = 0; k < 14; k++) {
+        var hx = (k * 47 + Math.sin(t * 1.1 + k) * 24 + t * 6) % (view.w + 20) - 10;
+        var hy = view.h - 8 - (k % 5) * 13 + Math.sin(t * 2.1 + k * 1.3) * 2;
+        ctx.fillRect(Math.round(hx), Math.round(hy), 10 + (k % 3) * 4, 1);
       }
     }
   }

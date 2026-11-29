@@ -2887,8 +2887,8 @@ button { font-family: inherit; }
 /* v20 · 管理员天气选择 */
 .weather-admin {
   position: absolute;
-  right: 92px;
-  bottom: max(36px, calc(env(safe-area-inset-bottom) + 28px));
+  right: 10px;
+  bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px));
   z-index: 11;
   min-height: 38px;
   padding: 7px 12px;
@@ -3013,7 +3013,7 @@ button { font-family: inherit; }
 }
 
 @media (max-width: 640px) {
-  .weather-admin { right: 88px; bottom: max(32px, calc(env(safe-area-inset-bottom) + 24px)); }
+  .weather-admin { right: 10px; bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px)); }
 }
 
 /* v23 · 睡觉小屋 / 睡觉条 */
