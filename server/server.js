@@ -679,6 +679,7 @@ function handleIslandSync(req, res) {
       if (key !== session) characters.push(islandPresencePayload(entry));
     });
     const requests = islandIncomingRequests(id);
+    const notifications = islandNotificationCount(id);
     const events = islandEvents.filter(function (event) {
       return event.id > since && (event.toSession === session || event.fromSession === session);
     });
@@ -693,6 +694,7 @@ function handleIslandSync(req, res) {
       chat: chat,
       chatCursor: islandChatSeq - 1,
       requests: requests,
+      notifications: notifications,
       cursor: islandEventSeq - 1
     });
   });
@@ -1380,9 +1382,15 @@ function islandPairKey(a, b) {
 function islandPair(a, b) {
   const key = islandPairKey(a, b);
   if (!islandSocial.pairs[key]) {
-    islandSocial.pairs[key] = { members: [a, b], favor: 0, friends: false, requestFrom: null, requestAt: 0, messages: [] };
+    islandSocial.pairs[key] = { members: [a, b], favor: 0, friends: false, requestFrom: null, requestAt: 0, messages: [], reads: {} };
   }
   return islandSocial.pairs[key];
+}
+
+function islandPairReady(pair) {
+  if (!pair.reads || typeof pair.reads !== "object") pair.reads = {};
+  if (!Array.isArray(pair.messages)) pair.messages = [];
+  return pair;
 }
 
 function islandFavorAdd(a, b, delta) {
@@ -1400,7 +1408,10 @@ function islandFriendList(character) {
     const otherId = pair.members[0] === character ? pair.members[1] : pair.members[0];
     const member = islandMembers[otherId];
     if (!member) return;
+    islandPairReady(pair);
     const last = pair.messages.length ? pair.messages[pair.messages.length - 1] : null;
+    const readAt = Number(pair.reads[character] || 0);
+    const unread = pair.messages.filter(function (message) { return message.from !== character && message.at > readAt; }).length;
     friends.push({
       id: otherId,
       name: member.name,
@@ -1409,7 +1420,8 @@ function islandFriendList(character) {
       favor: pair.favor || 0,
       status: islandOnlineStatus(otherId),
       lastMessage: last ? last.text : "",
-      lastAt: last ? last.at : 0
+      lastAt: last ? last.at : 0,
+      unread: unread
     });
   });
   const order = { island: 0, sailing: 0, offline: 1 };
@@ -1455,6 +1467,47 @@ function islandOutgoingRequests(character) {
   return list;
 }
 
+function islandNotificationCount(character) {
+  const requests = islandIncomingRequests(character).length;
+  let unread = 0;
+  Object.keys(islandSocial.pairs).forEach(function (key) {
+    const pair = islandSocial.pairs[key];
+    if (!pair || !pair.friends || pair.members.indexOf(character) === -1) return;
+    islandPairReady(pair);
+    const readAt = Number(pair.reads[character] || 0);
+    unread += pair.messages.filter(function (message) { return message.from !== character && message.at > readAt; }).length;
+  });
+  return { requests: requests, unread: unread, total: requests + unread };
+}
+
+function handleIslandProfile(res, url) {
+  const character = islandSafeId(url.searchParams.get("character"));
+  const viewer = islandSafeId(url.searchParams.get("viewer"));
+  if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
+  const member = islandMembers[character];
+  if (!member) return sendJson(res, 404, { ok: false, error: "not found" });
+  const player = islandPlayer(character);
+  let relation = null;
+  if (viewer && viewer !== character) {
+    const pair = islandPair(viewer, character);
+    islandPairReady(pair);
+    relation = { friends: !!pair.friends, favor: pair.favor || 0 };
+  }
+  return sendJson(res, 200, {
+    ok: true,
+    member: {
+      id: character,
+      name: member.name,
+      gender: member.gender,
+      lookId: member.lookId,
+      status: islandOnlineStatus(character)
+    },
+    player: islandPlayerPayload(character),
+    friends: islandFriendList(character),
+    relation: relation
+  });
+}
+
 function handleIslandSocial(res, url) {
   const character = islandSafeId(url.searchParams.get("character"));
   if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
@@ -1472,6 +1525,9 @@ function handleIslandDmGet(res, url) {
   if (!character || !friend) return sendJson(res, 400, { ok: false, error: "bad request" });
   const pair = islandPair(character, friend);
   if (!pair.friends) return sendJson(res, 403, { ok: false, error: "not friends" });
+  islandPairReady(pair);
+  pair.reads[character] = Date.now();
+  islandSocialSaveSoon();
   return sendJson(res, 200, { ok: true, messages: pair.messages.slice(-100) });
 }
 
@@ -1550,6 +1606,39 @@ function handleIslandFriendRespond(req, res) {
       accepted: accept,
       friends: islandFriendList(character),
       requests: islandIncomingRequests(character)
+    });
+  });
+}
+
+function handleIslandGiftItem(req, res) {
+  readBody(req, 2 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const target = islandSafeId(body.to);
+    if (!character || !target || character === target) return sendJson(res, 400, { ok: false, error: "bad request" });
+    if (!islandPair(character, target).friends) return sendJson(res, 403, { ok: false, error: "not_friends" });
+    const sender = islandPlayer(character);
+    const receiver = islandPlayer(target);
+    let giftId = null;
+    Object.keys(sender.bag).forEach(function (id) {
+      const item = ISLAND_ITEMS[id];
+      if (!giftId && item && !item.food && sender.bag[id] > 0) giftId = id;
+    });
+    if (!giftId) return sendJson(res, 400, { ok: false, error: "no_item" });
+    sender.bag[giftId] -= 1;
+    if (sender.bag[giftId] <= 0) delete sender.bag[giftId];
+    receiver.bag[giftId] = (receiver.bag[giftId] || 0) + 1;
+    islandFavorAdd(character, target, 6);
+    islandSavePlayersSoon();
+    const item = ISLAND_ITEMS[giftId];
+    islandChatPush("system", "", islandNameOf(character) + " 送给 " + islandNameOf(target) + " 一个" + item.name);
+    return sendJson(res, 200, {
+      ok: true,
+      item: { id: giftId, name: item.name },
+      favor: islandPair(character, target).favor,
+      player: islandPlayerPayload(character)
     });
   });
 }
@@ -1769,6 +1858,10 @@ const server = http.createServer(function (req, res) {
       return handleIslandSocial(res, url);
     }
 
+    if (url.pathname === "/api/island/profile" && req.method === "GET") {
+      return handleIslandProfile(res, url);
+    }
+
     if (url.pathname === "/api/island/dm") {
       if (req.method === "GET") return handleIslandDmGet(res, url);
       if (req.method === "POST") return handleIslandDmPost(req, res);
@@ -1785,6 +1878,10 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/gift" && req.method === "POST") {
       return handleIslandGift(req, res);
+    }
+
+    if (url.pathname === "/api/island/gift-item" && req.method === "POST") {
+      return handleIslandGiftItem(req, res);
     }
 
     if (url.pathname === "/api/island/coins") {

@@ -780,6 +780,7 @@
       '<div class="char-create-row"><button class="pixel-btn" type="button" id="char-add">＋ 新建一个角色</button>' +
       (current ? '<button class="pixel-btn" type="button" id="char-edit">改名字 / 换样子</button>' : "") +
       (current ? '<button class="pixel-btn" type="button" id="char-social">好友 / 私信</button>' : "") +
+      (current ? '<button class="pixel-btn" type="button" id="char-profile">我的档案</button>' : "") +
       "</div>" +
       '<p class="chars-note">' + (remotes.length ? "岛上现在还有 " + remotes.length + " 个角色在线。" : "岛上暂时只有你，对方上岛后就能互相看见。") + " 不是当前角色的角色会自己在岛上散步。</p>" +
       '<div class="bag-section" id="bag-section"><p class="bag-empty">正在翻储物袋…</p></div></div>';
@@ -793,6 +794,8 @@
     if (add) add.addEventListener("click", function () { closePanel(); showCreator(null); });
     var socialBtn = byId("char-social");
     if (socialBtn) socialBtn.addEventListener("click", function () { openPanel("social"); });
+    var profileBtn = byId("char-profile");
+    if (profileBtn) profileBtn.addEventListener("click", function () { openProfile(null); });
     var edit = byId("char-edit");
     if (edit) edit.addEventListener("click", function () {
       var profile = activeProfile();
@@ -1028,6 +1031,7 @@
       applyChatMessages(data.chat || []);
       if (typeof data.chatCursor === "number") chatSince = data.chatCursor;
       applyFriendRequests(data.requests || []);
+      applyNotifications(data.notifications || {});
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -1095,6 +1099,35 @@
     }
   }
 
+  async function sendGiftItem(remote) {
+    if (!remote) return;
+    var profile = activeProfile();
+    if (!profile) return;
+    hideEmoteMenu();
+    if (!(await apiCheck())) { showToast("本地预览不能送礼", true); return; }
+    try {
+      var response = await fetch("./api/island/gift-item", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, to: remote.id })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (data && data.error === "not_friends") showToast("要先加好友，等对方同意之后才能送礼物");
+        else if (data && data.error === "no_item") showToast("储物袋里没有能送的东西，先去海上钓鱼或捡海星");
+        else showToast("礼物没送出去，再试一次", true);
+        return;
+      }
+      playerData = data.player || playerData;
+      var px = remote.x == null ? player.x : remote.x;
+      var py = remote.y == null ? player.y : remote.y;
+      spawnHearts(px, py - 18, 5);
+      showToast("送给 " + remote.name + " 一个" + data.item.name + "（好感 +6）");
+    } catch (error) {
+      showToast("礼物没送出去，再试一次", true);
+    }
+  }
+
   async function sendGift(remote) {
     if (!remote) return;
     var profile = activeProfile();
@@ -1123,6 +1156,18 @@
   }
 
   var seenFriendRequests = {};
+
+  function applyNotifications(notifications) {
+    var badge = byId("hud-badge");
+    if (!badge) return;
+    var total = Math.max(0, Number(notifications && notifications.total) || 0);
+    if (total > 0) {
+      badge.hidden = false;
+      badge.textContent = total > 9 ? "9+" : String(total);
+    } else {
+      badge.hidden = true;
+    }
+  }
 
   function applyFriendRequests(list) {
     (list || []).forEach(function (request) {
@@ -1266,6 +1311,7 @@
         var action = socialButton.getAttribute("data-social");
         if (action === "friend") addFriend(emoteTarget);
         else if (action === "gift") sendGift(emoteTarget);
+        else if (action === "giftitem") sendGiftItem(emoteTarget);
         return;
       }
       var button = event.target.closest ? event.target.closest("[data-emote]") : null;
@@ -4580,6 +4626,140 @@
     });
   }
 
+  /* ------------------------------ 角色大档案 ------------------------------ */
+
+  var selectedProfileId = null;
+  var selectedProfileRemote = null;
+
+  function openProfile(remote) {
+    selectedProfileRemote = remote || null;
+    var self = activeProfile();
+    selectedProfileId = remote ? remote.id : (self ? self.id : null);
+    if (!selectedProfileId) return;
+    openPanel("profile");
+  }
+
+  function profileStatusClass(status) {
+    if (status === "island") return "is-online";
+    if (status === "sailing") return "is-sailing";
+    return "is-offline";
+  }
+
+  function profileStatusText(status) {
+    if (status === "island") return "在岛上";
+    if (status === "sailing") return "出海";
+    return "已下线";
+  }
+
+  async function renderProfile(body) {
+    var self = activeProfile();
+    var targetId = selectedProfileId || (self ? self.id : null);
+    if (!self || !targetId) return;
+    body.innerHTML = '<p class="panel-note">正在翻档案…</p>';
+    var data = null;
+    if (await apiCheck()) {
+      try {
+        data = await apiGet("/island/profile?character=" + encodeURIComponent(targetId) + "&viewer=" + encodeURIComponent(self.id));
+      } catch (error) {}
+    }
+    if (!state.panelOpen || selectedProfileId !== targetId) return;
+    if (!data || !data.ok) {
+      body.innerHTML = '<p class="panel-note">这份档案暂时打不开。</p>';
+      return;
+    }
+
+    var member = data.member;
+    var player = data.player || { pets: {}, bag: [], coins: 0 };
+    var friends = data.friends || [];
+    var relation = data.relation;
+    var isSelf = targetId === self.id;
+    var remote = isSelf ? null : selectedProfileRemote;
+    var online = member.status !== "offline";
+    var friend = relation ? !!relation.friends : false;
+
+    var petRows = pets.map(function (pet) {
+      var affection = player.pets && player.pets[pet.id] ? player.pets[pet.id].affection : 0;
+      return '<div class="profile-pet-row"><span class="profile-pet-name">' + esc(pet.name) + "</span>" +
+        '<span class="profile-pet-hearts">' + affectionHearts(affection) + "</span>" +
+        '<span class="profile-pet-value">' + Math.round(affection) + " / 100</span></div>";
+    }).join("");
+
+    var friendRows = friends.length ? friends.map(function (item) {
+      return '<div class="profile-friend-row"><span class="profile-friend-name">' + esc(item.name) + "</span>" +
+        '<span class="profile-status ' + friendStatusClass(item.status) + '">' + friendStatusText(item.status) + "</span>" +
+        '<span class="profile-friend-favor">好感 ' + Math.round(item.favor) + "</span></div>";
+    }).join("") : '<p class="profile-empty">还没有好友。</p>';
+
+    var bagGrid = (player.bag || []).length ? '<div class="profile-bag">' + player.bag.map(function (item) {
+      return '<div class="bag-item"><span class="bag-dot" style="background:' + esc(item.color || "#E8C6C9") + '"></span>' +
+        '<span class="bag-name">' + esc(item.name) + "</span><span class=\"bag-count\">×" + item.count + "</span></div>";
+    }).join("") + "</div>" : '<p class="profile-empty">储物袋是空的。</p>';
+
+    var actions = "";
+    if (!isSelf) {
+      if (friend) {
+        actions = '<div class="profile-actions">' +
+          '<button class="pixel-btn small" type="button" data-profile-action="wave">招手</button>' +
+          '<button class="pixel-btn small" type="button" data-profile-action="heart">比心</button>' +
+          '<button class="pixel-btn small" type="button" data-profile-action="flower">送花</button>' +
+          '<button class="pixel-btn small" type="button" data-profile-action="hug">抱抱</button>' +
+          '<button class="pixel-btn small" type="button" data-profile-action="money">送钱</button>' +
+          '<button class="pixel-btn small" type="button" data-profile-action="giftitem">送礼物</button>' +
+          "</div>" + (!online ? '<p class="profile-empty">TA 现在不在岛上，互动要等上线。</p>' : "");
+      } else {
+        actions = '<p class="profile-empty">成为好友后才能互动、送钱和送礼物。</p>' +
+          '<div class="profile-actions"><button class="pixel-btn small" type="button" data-profile-action="friend">加好友</button></div>';
+      }
+    }
+    var relationLine = isSelf
+      ? "这是你自己的档案。"
+      : relation
+        ? (friend ? "你们是好友 · 好感 " + Math.round(relation.favor) : "还不是好友 · 互动需要对方同意好友申请")
+        : "";
+
+    body.innerHTML = '<div class="profile-wrap">' +
+      '<div class="profile-head"><canvas class="profile-avatar" id="profile-avatar" width="54" height="72"></canvas>' +
+        '<div class="profile-head-text"><h3 class="profile-name">' + esc(member.name) + "</h3>" +
+        '<span class="profile-status ' + profileStatusClass(member.status) + '">' + profileStatusText(member.status) + "</span>" +
+        '<p class="profile-coins">贝壳币 ' + Math.round(player.coins || 0) + "</p></div></div>" +
+      actions +
+      (relationLine ? '<p class="profile-relation">' + esc(relationLine) + "</p>" : "") +
+      '<div class="profile-section"><p class="profile-section-title">和每只小狗的关系</p>' + petRows + "</div>" +
+      '<div class="profile-section"><p class="profile-section-title">好友（' + friends.length + "）</p>" + friendRows + "</div>" +
+      '<div class="profile-section"><p class="profile-section-title">钱和储物袋</p>' +
+      '<p class="profile-coins">贝壳币 ' + Math.round(player.coins || 0) + "</p>" + bagGrid + "</div>" +
+      "</div>";
+
+    paintAvatarCanvas(byId("profile-avatar"), member.gender, member.lookId);
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-profile-action]"), function (button) {
+      button.addEventListener("click", function () {
+        var action = button.getAttribute("data-profile-action");
+        var target = remote || { id: member.id, name: member.name };
+        if (action === "friend") {
+          addFriend(target);
+          setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
+          return;
+        }
+        if (action === "money") {
+          sendGift(target);
+          setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
+          return;
+        }
+        if (action === "giftitem") {
+          sendGiftItem(target);
+          setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
+          return;
+        }
+        if (!remote) { showToast("对方不在岛上"); return; }
+        if (!friend) { showToast("先加好友，等对方同意之后再互动"); return; }
+        emoteTarget = remote;
+        closePanel();
+        sendEmote(action);
+      });
+    });
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -4621,6 +4801,10 @@
       panelTitle.textContent = "只给你看的一段话";
       panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + esc(C.egg || "") + "</p></div>";
       return;
+    }
+    if (id === "profile") {
+      panelTitle.textContent = selectedProfileId === (activeProfile() && activeProfile().id) ? "我的档案" : "角色档案";
+      return renderProfile(panelBody);
     }
     if (id === "social") {
       panelTitle.textContent = "好友 / 私信";
@@ -5301,7 +5485,7 @@
 
     var remote = remoteAt(wx, wy);
     if (remote) {
-      openEmoteMenu(remote);
+      openProfile(remote);
       return;
     }
     var emoteMenu = byId("emote-menu");

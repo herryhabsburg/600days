@@ -2554,3 +2554,154 @@ button { font-family: inherit; }
 @media (max-width: 640px) {
   .pond-menu { bottom: max(140px, calc(env(safe-area-inset-bottom) + 126px)); }
 }
+
+/* v16 · 角色红点 / 大档案界面 */
+#btn-character { position: relative; }
+
+.hud-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: #D9534F;
+  color: #FFF9F0;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 2px 2px 0 rgba(75, 58, 58, .3);
+  pointer-events: none;
+}
+
+.profile-wrap { max-width: 520px; margin: 0 auto; }
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.profile-avatar {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 72px;
+  image-rendering: pixelated;
+  background: rgba(232, 198, 201, .3);
+  border: 2px solid rgba(75, 58, 58, .25);
+}
+
+.profile-head-text { flex: 1 1 auto; min-width: 0; }
+
+.profile-name {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+.profile-status {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+}
+
+.profile-status.is-online { background: #CFE6C4; color: #3F5E38; }
+.profile-status.is-sailing { background: #CFE8F0; color: #37586E; }
+.profile-status.is-offline { background: #E9E1D6; color: #8A7B6D; }
+
+.profile-coins {
+  margin: 5px 0 0;
+  color: var(--rose);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.profile-relation {
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border: 2px dashed rgba(75, 58, 58, .35);
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 1px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.profile-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px dashed rgba(75, 58, 58, .25);
+}
+
+.profile-section-title {
+  margin: 0 0 9px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.profile-pet-row,
+.profile-friend-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  margin-bottom: 6px;
+  border: 2px solid rgba(75, 58, 58, .35);
+  background: var(--cream);
+  font-size: 12px;
+}
+
+.profile-pet-name,
+.profile-friend-name {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+}
+
+.profile-pet-hearts {
+  flex: 1 1 auto;
+  color: var(--rose);
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+
+.profile-pet-value,
+.profile-friend-favor {
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+}
+
+.profile-empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+}
+
+.profile-bag { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+
+@media (max-width: 640px) {
+  .profile-bag { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
