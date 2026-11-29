@@ -103,6 +103,15 @@
     pending: null
   };
 
+  var stateWeather = {
+    type: "sunny", name: "晴朗", tag: "心情好，走得快", speed: 1.15,
+    frozen: false, noSeaFish: false
+  };
+
+  function weatherSpeed() {
+    return stateWeather && Number(stateWeather.speed) ? Number(stateWeather.speed) : 1;
+  }
+
   var DOCK_BOAT = { x: 30 * TILE + 8, y: 39 * TILE + 6 };
   var lastDockWarn = 0;
   var interaction = null;
@@ -217,6 +226,7 @@
   function canPlayerWalkTile(x, y) {
     if (!walkableTile(x, y)) return false;
     var water = isWater(tileAt(x, y));
+    if (!player.sailing && stateWeather.frozen && water) return true;
     return player.sailing ? water : !water;
   }
 
@@ -1032,6 +1042,7 @@
       if (typeof data.chatCursor === "number") chatSince = data.chatCursor;
       applyFriendRequests(data.requests || []);
       applyNotifications(data.notifications || {});
+      applyWeather(data.weather);
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -2124,6 +2135,7 @@
   function islandWalkFn(mode) {
     if (mode === "land") return walkableLandTile;
     if (mode === "water") return walkableWaterTile;
+    if (mode === "player") return canPlayerWalkTile;
     return walkableTile;
   }
 
@@ -2197,7 +2209,7 @@
   function moveTo(tx, ty, pendingId) {
     var sx = Math.floor(player.x / TILE);
     var sy = Math.floor(player.y / TILE);
-    var path = findPath(sx, sy, tx, ty, player.sailing ? "water" : "land");
+    var path = findPath(sx, sy, tx, ty, "player");
     player.path = path;
     player.pending = pendingId || null;
     player.walking = path.length > 0;
@@ -2246,7 +2258,7 @@
       return;
     }
     hintEl.hidden = true;
-    if (nearDockBoat()) {
+    if (nearDockBoat() && !(stateWeather.frozen && !player.sailing)) {
       showDockAction();
       return;
     }
@@ -2295,6 +2307,10 @@
 
   function setSailing(value) {
     if (!!value === player.sailing) return;
+    if (value && stateWeather.frozen) {
+      showToast("海面结冰了，不用坐船，直接走过去吧");
+      return;
+    }
     player.sailing = !!value;
     player.path = [];
     player.pending = null;
@@ -4130,6 +4146,68 @@
     blessingNoticeLoading = false;
   }
 
+  /* ------------------------------ 天气 / 回码头 ---------------------------- */
+
+  function updateWeatherChip() {
+    var nameEl = byId("weather-name");
+    var tagEl = byId("weather-tag");
+    if (nameEl) nameEl.textContent = stateWeather.name || "晴朗";
+    if (tagEl) tagEl.textContent = stateWeather.tag || "";
+  }
+
+  function applyWeather(weather) {
+    if (!weather || !weather.type) return;
+    var previous = stateWeather;
+    var changed = !previous || previous.type !== weather.type;
+    stateWeather = weather;
+    updateWeatherChip();
+    if (!changed) return;
+
+    if (previous && previous.type !== weather.type) {
+      showToast("天气变了：" + (weather.name || weather.type));
+    }
+    if (weather.frozen && player.sailing) {
+      player.sailing = false;
+      player.path = [];
+      player.pending = null;
+      player.walking = false;
+      showToast("海面结冰了，可以直接走过去");
+      updateBoatActions();
+    }
+    if (!weather.frozen && previous && previous.frozen && !player.sailing && waterAtPixel(player.x, player.y)) {
+      returnToDock(true);
+      showToast("冰化了，回到码头上");
+    }
+    if (weather.noSeaFish) {
+      updateBoatActions();
+    }
+    syncIsland();
+  }
+
+  function returnToDock(silent) {
+    player.sailing = false;
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    player.x = 28 * TILE + 8;
+    player.y = 39 * TILE + 8;
+    player.facing = -1;
+    updateCamera(1);
+    updateHint();
+    updateBoatActions();
+    if (!silent) {
+      spawnHearts(player.x, player.y - 12, 3);
+      showToast("回到码头了");
+    }
+    syncIsland();
+  }
+
+  function updateReturnDock() {
+    var button = byId("btn-return-dock");
+    if (!button) return;
+    button.hidden = state.panelOpen || state.creatorOpen || interaction || wheelOpen || blessingNoticeShown;
+  }
+
   /* ------------------------------ 世界聊天 -------------------------------- */
 
   var chatMessages = [];
@@ -4396,7 +4474,8 @@
   function updateBoatActions() {
     var bar = byId("boat-actions");
     if (!bar) return;
-    var show = player.sailing && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    var onSea = player.sailing || (stateWeather.frozen && waterAtPixel(player.x, player.y));
+    var show = onSea && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     bar.hidden = !show;
     if (!show) return;
     var fish = byId("btn-fish");
@@ -4528,8 +4607,10 @@
     if (kind === "pond") {
       if (player.sailing) { showToast("在湖边钓鱼不用坐船"); return; }
       if (Math.hypot(player.x - 36.5 * TILE, player.y - 28.5 * TILE) > 260) { showToast("走到湖边再下竿"); return; }
-    } else if (!player.sailing) {
-      return;
+    } else {
+      var onSea = player.sailing || (stateWeather.frozen && waterAtPixel(player.x, player.y));
+      if (!onSea) return;
+      if (stateWeather.noSeaFish) { showToast("暴雨天不能出海钓鱼"); return; }
     }
     var profile = activeProfile();
     if (!profile) return;
@@ -4548,7 +4629,9 @@
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
-        if (data && data.error === "cooldown") {
+        if (data && data.error === "storm") {
+          showToast("暴雨天不能出海钓鱼");
+        } else if (data && data.error === "cooldown") {
           gatherCooldowns[kind] = Date.now() + (Number(data.wait) || 3000);
           showToast("还没收线，等 " + Math.ceil(Number(data.wait || 0) / 1000) + " 秒再试");
         } else {
@@ -5052,7 +5135,7 @@
       player.path = [];
       player.pending = null;
       var len = Math.hypot(dx, dy) || 1;
-      var speed = player.sailing ? 58 : 52;
+      var speed = (player.sailing ? 58 : 52) * weatherSpeed();
       moveWithCollision((dx / len) * speed * dt, (dy / len) * speed * dt);
       player.walking = true;
       player.step += dt;
@@ -5066,7 +5149,7 @@
       var vx = target.x - player.x;
       var vy = target.y - player.y;
       var dist = Math.hypot(vx, vy);
-      var speed2 = player.sailing ? 56 : 50;
+      var speed2 = (player.sailing ? 56 : 50) * weatherSpeed();
       if (dist < 2.5) {
         player.x = target.x;
         player.y = target.y;
@@ -5169,6 +5252,78 @@
     ctx.fillRect(Math.round(x) + 1, by - 27, 7, 3);
     ctx.fillStyle = PAL.gold;
     ctx.fillRect(Math.round(x) + 6, by - 27, 2, 3);
+  }
+
+  function drawWeatherGround(ox, oy, t) {
+    if (!stateWeather.frozen) return;
+    var x0 = Math.floor(Math.max(0, ox) / TILE);
+    var y0 = Math.floor(Math.max(0, oy) / TILE);
+    var x1 = Math.ceil(Math.min(WORLD_W, ox + view.w) / TILE);
+    var y1 = Math.ceil(Math.min(WORLD_H, oy + view.h) / TILE);
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        var type = terrain[y * COLS + x];
+        if (!isWater(type)) continue;
+        var px0 = x * TILE - ox;
+        var py0 = y * TILE - oy;
+        ctx.fillStyle = "rgba(225,244,255,.42)";
+        ctx.fillRect(px0, py0, TILE, TILE);
+        if ((x * 3 + y * 5) % 4 === 0) {
+          ctx.fillStyle = "rgba(160,200,220,.55)";
+          ctx.fillRect(px0 + 3, py0 + 4, 6, 1);
+          ctx.fillRect(px0 + 9, py0 + 4, 1, 4);
+        }
+        if ((x + y) % 7 === 0) {
+          ctx.fillStyle = "rgba(255,255,255,.5)";
+          ctx.fillRect(px0 + 5, py0 + 11, 2, 1);
+        }
+      }
+    }
+  }
+
+  function drawWeatherOverlay(ox, oy, t) {
+    var type = stateWeather.type;
+    if (type === "sunny") {
+      ctx.fillStyle = "rgba(255,224,150,.06)";
+      ctx.fillRect(0, 0, view.w, view.h);
+    } else if (type === "cloudy") {
+      ctx.fillStyle = "rgba(90,105,125,.09)";
+      ctx.fillRect(0, 0, view.w, view.h);
+    } else if (type === "rain" || type === "storm") {
+      ctx.fillStyle = type === "storm" ? "rgba(40,50,80,.28)" : "rgba(70,90,115,.14)";
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.fillStyle = "rgba(200,225,240,.5)";
+      var count = type === "storm" ? 46 : 26;
+      for (var i = 0; i < count; i++) {
+        var rx = (i * 57 + t * 46) % (view.w + 20) - 10;
+        var ry = (i * 83 + t * (type === "storm" ? 260 : 170)) % (view.h + 20) - 10;
+        ctx.fillRect(Math.round(rx), Math.round(ry), 1, type === "storm" ? 7 : 5);
+      }
+      if (type === "storm") {
+        var flash = Math.max(0, Math.sin(t * 1.7) - 0.975) / 0.025;
+        if (flash > 0) {
+          ctx.fillStyle = "rgba(230,240,255," + (flash * 0.22) + ")";
+          ctx.fillRect(0, 0, view.w, view.h);
+        }
+      }
+    } else if (type === "snow") {
+      ctx.fillStyle = "rgba(215,235,255,.08)";
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      for (var j = 0; j < 34; j++) {
+        var sx = (j * 47 + Math.sin(t * 0.8 + j) * 16 + t * 9) % view.w;
+        var sy = (j * 61 + t * 22) % view.h;
+        ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+      }
+    } else if (type === "hot") {
+      ctx.fillStyle = "rgba(255,160,90,.08)";
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.fillStyle = "rgba(255,210,150,.18)";
+      for (var k = 0; k < 5; k++) {
+        var hy = (view.h - 12 - k * 9 + Math.sin(t * 1.8 + k) * 1.5);
+        ctx.fillRect(0, Math.round(hy), view.w, 1);
+      }
+    }
   }
 
   function drawDockPrompt(ox, oy, t) {
@@ -5334,6 +5489,9 @@
       }
     }
 
+    // 冰面
+    drawWeatherGround(ox, oy, t);
+
     // 贝壳 / 水花 / 跳鱼
     drawShells(ox, oy, t);
     drawCoins(ox, oy, t);
@@ -5360,6 +5518,9 @@
 
     // 钓鱼 / 捕猎
     if (fishingEffect) drawFishingEffect(ox, oy, t);
+
+    // 天气覆盖层
+    drawWeatherOverlay(ox, oy, t);
 
     // 名字标签
     updateNameLabels(off);
@@ -5595,6 +5756,7 @@
     updateInteraction(dt);
     updateBoatActions();
     updatePondAction();
+    updateReturnDock();
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
@@ -5644,6 +5806,8 @@
     if (netButton) netButton.addEventListener("click", function () { gather("net"); });
     var wheelClose = byId("wheel-close");
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
+    var returnButton = byId("btn-return-dock");
+    if (returnButton) returnButton.addEventListener("click", function () { returnToDock(false); });
     var pondButton = byId("btn-pond");
     if (pondButton) pondButton.addEventListener("click", function () { gather("pond"); });
     var pondFish = byId("pond-fish");
@@ -5666,7 +5830,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

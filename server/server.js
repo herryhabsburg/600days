@@ -553,6 +553,61 @@ function handleCheckinPost(req, res) {
   });
 }
 
+/* ------------------------------ 天气系统 -------------------------------- */
+
+const ISLAND_WEATHER_MS = 3 * 60 * 1000;
+const ISLAND_WEATHERS = {
+  sunny: { name: "晴朗", tag: "心情好，走得快", speed: 1.15, catchRate: 1.1, rareRate: 1.25, petBonus: 1, frozen: false, noSeaFish: false },
+  cloudy: { name: "多云", tag: "普普通通", speed: 1.0, catchRate: 1.0, rareRate: 1.0, petBonus: 0, frozen: false, noSeaFish: false },
+  rain: { name: "下雨", tag: "鱼儿活跃", speed: 0.95, catchRate: 1.35, rareRate: 1.05, petBonus: -1, frozen: false, noSeaFish: false },
+  storm: { name: "暴雨", tag: "不能出海钓鱼", speed: 0.85, catchRate: 1.6, rareRate: 0.8, petBonus: -2, frozen: false, noSeaFish: true },
+  snow: { name: "下雪", tag: "海面结冰，可以直接走", speed: 0.95, catchRate: 0.8, rareRate: 0.9, petBonus: 1, frozen: true, noSeaFish: false },
+  hot: { name: "炎热", tag: "走得慢，小狗懒洋洋", speed: 0.78, catchRate: 0.75, rareRate: 0.9, petBonus: -1, frozen: false, noSeaFish: false }
+};
+const ISLAND_WEATHER_TYPES = Object.keys(ISLAND_WEATHERS);
+let islandWeather = { type: "sunny", since: Date.now() };
+
+function islandPickWeather() {
+  let next = ISLAND_WEATHER_TYPES[Math.floor(Math.random() * ISLAND_WEATHER_TYPES.length)];
+  if (next === islandWeather.type && ISLAND_WEATHER_TYPES.length > 1) {
+    next = ISLAND_WEATHER_TYPES[(ISLAND_WEATHER_TYPES.indexOf(next) + 1) % ISLAND_WEATHER_TYPES.length];
+  }
+  return next;
+}
+
+function islandWeatherPayload() {
+  const weather = ISLAND_WEATHERS[islandWeather.type] || ISLAND_WEATHERS.sunny;
+  return {
+    type: islandWeather.type,
+    name: weather.name,
+    tag: weather.tag,
+    speed: weather.speed,
+    catchRate: weather.catchRate,
+    rareRate: weather.rareRate,
+    petBonus: weather.petBonus,
+    frozen: !!weather.frozen,
+    noSeaFish: !!weather.noSeaFish,
+    since: islandWeather.since,
+    nextAt: islandWeather.since + ISLAND_WEATHER_MS
+  };
+}
+
+function islandSetWeather(type, announce) {
+  if (!ISLAND_WEATHERS[type]) return false;
+  if (islandWeather.type === type) return true;
+  islandWeather = { type: type, since: Date.now() };
+  if (announce) {
+    islandChatPush("system", "", "天气变了：" + ISLAND_WEATHERS[type].name);
+  }
+  return true;
+}
+
+function islandCycleWeather() {
+  islandSetWeather(islandPickWeather(), true);
+}
+
+setInterval(islandCycleWeather, ISLAND_WEATHER_MS);
+
 /* ---------------------------- 岛上实时状态 ------------------------------- */
 
 const ISLAND_STALE_MS = 30000;
@@ -693,6 +748,7 @@ function handleIslandSync(req, res) {
       events: events,
       chat: chat,
       chatCursor: islandChatSeq - 1,
+      weather: islandWeatherPayload(),
       requests: requests,
       notifications: notifications,
       cursor: islandEventSeq - 1
@@ -1079,6 +1135,7 @@ function handleIslandPet(req, res) {
     }
     let delta = 0;
     let message = "";
+    const weatherBonus = Number((ISLAND_WEATHERS[islandWeather.type] || ISLAND_WEATHERS.sunny).petBonus) || 0;
 
     if (action === "feed") {
       const food = islandPickFood(player);
@@ -1105,6 +1162,7 @@ function handleIslandPet(req, res) {
       }
     }
 
+    if (delta !== 0) delta += weatherBonus;
     player.last[cooldownKey] = now;
     pet.affection = Math.max(0, Math.min(100, pet.affection + delta));
     if (action === "feed") {
@@ -1116,6 +1174,7 @@ function handleIslandPet(req, res) {
       pet: petId,
       affection: pet.affection,
       delta: delta,
+      weatherBonus: weatherBonus,
       message: message,
       player: islandPlayerPayload(character)
     });
@@ -1153,11 +1212,14 @@ const ISLAND_LOOT = {
 
 const ISLAND_GATHER_COOLDOWN = { fish: 6500, net: 13000, pond: 18000 };
 
-function islandLootSegments(kind) {
+function islandLootSegments(kind, weatherType) {
+  const weather = ISLAND_WEATHERS[weatherType || islandWeather.type] || ISLAND_WEATHERS.sunny;
   return (ISLAND_LOOT[kind] || ISLAND_LOOT.fish).map(function (row) {
     if (row.id === "nothing") return { id: "nothing", name: "空手", color: "#9A8C7E", weight: row.weight };
     const item = ISLAND_ITEMS[row.id];
-    return { id: row.id, name: item ? item.name : row.id, color: item ? item.color : "#E8C6C9", weight: row.weight };
+    let weight = row.weight * weather.catchRate;
+    if (row.id === "pearl" || row.id === "koi" || row.id === "starfish") weight *= weather.rareRate;
+    return { id: row.id, name: item ? item.name : row.id, color: item ? item.color : "#E8C6C9", weight: Math.max(1, Math.round(weight * 10) / 10) };
   });
 }
 
@@ -1181,6 +1243,9 @@ function handleIslandGather(req, res) {
     const character = islandSafeId(body.character);
     const action = String(body.action || "");
     if (!character || ["fish", "net", "pond"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
+    if ((ISLAND_WEATHERS[islandWeather.type] || {}).noSeaFish && (action === "fish" || action === "net")) {
+      return sendJson(res, 403, { ok: false, error: "storm", weather: islandWeatherPayload() });
+    }
     const player = islandPlayer(character);
     const now = Date.now();
     const cooldown = ISLAND_GATHER_COOLDOWN[action] || 6000;
@@ -1203,7 +1268,7 @@ function handleIslandGather(req, res) {
       ok: true,
       action: action,
       item: item,
-      segments: islandLootSegments(action),
+      segments: islandLootSegments(action, islandWeather.type),
       cooldownMs: cooldown,
       player: islandPlayerPayload(character)
     });
@@ -1882,6 +1947,20 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/gift-item" && req.method === "POST") {
       return handleIslandGiftItem(req, res);
+    }
+
+    if (url.pathname === "/api/island/weather") {
+      if (req.method === "GET") return sendJson(res, 200, { ok: true, weather: islandWeatherPayload() });
+      if (req.method === "POST") {
+        if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+        return readBody(req, 1024, function (error, raw) {
+          let body = {};
+          try { body = JSON.parse(raw || "{}"); } catch (e) {}
+          if (!islandSetWeather(String(body.type || ""), true)) return sendJson(res, 400, { ok: false, error: "bad weather" });
+          return sendJson(res, 200, { ok: true, weather: islandWeatherPayload() });
+        });
+      }
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
     }
 
     if (url.pathname === "/api/island/coins") {

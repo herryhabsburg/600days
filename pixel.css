@@ -2705,3 +2705,51 @@ button { font-family: inherit; }
 @media (max-width: 640px) {
   .profile-bag { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* v17 · 天气条 / 一键回码头 */
+.weather-chip {
+  position: absolute;
+  top: max(60px, calc(env(safe-area-inset-top) + 52px));
+  left: 50%;
+  z-index: 11;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 249, 240, .93);
+  box-shadow: 3px 3px 0 rgba(75, 58, 58, .2);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.weather-chip b { color: var(--rose); font-weight: 400; }
+
+.weather-chip span { color: var(--ink-soft); }
+
+.return-dock {
+  position: absolute;
+  right: 12px;
+  bottom: max(36px, calc(env(safe-area-inset-bottom) + 28px));
+  z-index: 11;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1px;
+  box-shadow: 3px 3px 0 rgba(75, 58, 58, .28);
+  cursor: pointer;
+}
+
+.return-dock:hover { background: var(--pink); }
+
+@media (max-width: 640px) {
+  .weather-chip { top: max(56px, calc(env(safe-area-inset-top) + 48px)); font-size: 9px; padding: 2px 7px; }
+  .return-dock { right: 10px; bottom: max(32px, calc(env(safe-area-inset-bottom) + 24px)); }
+}
