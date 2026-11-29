@@ -549,6 +549,152 @@ function handleCheckinPost(req, res) {
   });
 }
 
+/* ---------------------------- 岛上实时状态 ------------------------------- */
+
+const ISLAND_STALE_MS = 30000;
+const ISLAND_EVENT_KEEP_MS = 60000;
+const ISLAND_ACTIONS = { wave: true, heart: true, flower: true, hug: true };
+const islandPresence = new Map();
+const islandEvents = [];
+const islandRate = new Map();
+let islandEventSeq = 1;
+
+function islandPrune() {
+  const now = Date.now();
+  islandPresence.forEach(function (entry, session) {
+    if (now - entry.seen > ISLAND_STALE_MS) islandPresence.delete(session);
+  });
+  while (islandEvents.length && now - islandEvents[0].at > ISLAND_EVENT_KEEP_MS) islandEvents.shift();
+}
+
+function islandSafeId(value) {
+  const text = String(value || "").trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : "";
+}
+
+function islandSafeName(value) {
+  return String(value || "").replace(/[<>&\r\n\t]/g, " ").replace(/\s+/g, " ").trim().slice(0, 12);
+}
+
+function islandNumber(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(5000, n));
+}
+
+function islandPresencePayload(entry) {
+  return {
+    session: entry.session,
+    id: entry.id,
+    name: entry.name,
+    gender: entry.gender,
+    lookId: entry.lookId,
+    x: Math.round(entry.x),
+    y: Math.round(entry.y),
+    facing: entry.facing < 0 ? -1 : 1,
+    walking: entry.walking ? 1 : 0,
+    sailing: entry.sailing ? 1 : 0
+  };
+}
+
+function handleIslandSync(req, res) {
+  readBody(req, 8 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const session = islandSafeId(body.session);
+    const id = islandSafeId(body.id);
+    const name = islandSafeName(body.name);
+    const lookId = islandSafeId(body.lookId);
+    const gender = body.gender === "girl" ? "girl" : "boy";
+    if (!session || !id || !name || !lookId) return sendJson(res, 400, { ok: false, error: "bad character" });
+
+    islandPrune();
+    const now = Date.now();
+    islandPresence.set(session, {
+      session: session,
+      id: id,
+      name: name,
+      gender: gender,
+      lookId: lookId,
+      x: islandNumber(body.x, 0),
+      y: islandNumber(body.y, 0),
+      facing: Number(body.facing) < 0 ? -1 : 1,
+      walking: !!body.walking,
+      sailing: !!body.sailing,
+      seen: now
+    });
+
+    let since = Number(body.since);
+    if (!Number.isFinite(since) || since < 0) since = 0;
+
+    const characters = [];
+    islandPresence.forEach(function (entry, key) {
+      if (key !== session) characters.push(islandPresencePayload(entry));
+    });
+    const events = islandEvents.filter(function (event) {
+      return event.id > since && event.toSession === session;
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      now: now,
+      characters: characters,
+      events: events,
+      cursor: islandEventSeq - 1
+    });
+  });
+}
+
+function handleIslandInteract(req, res) {
+  readBody(req, 4 * 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const session = islandSafeId(body.session);
+    const toSession = islandSafeId(body.toSession);
+    const action = String(body.action || "");
+    if (!session || !toSession || !ISLAND_ACTIONS[action]) return sendJson(res, 400, { ok: false, error: "bad request" });
+    if (session === toSession) return sendJson(res, 400, { ok: false, error: "self" });
+
+    islandPrune();
+    const from = islandPresence.get(session);
+    const target = islandPresence.get(toSession);
+    if (!from || !target) return sendJson(res, 404, { ok: false, error: "offline" });
+
+    const now = Date.now();
+    const last = islandRate.get(session) || 0;
+    if (now - last < 700) return sendJson(res, 429, { ok: false, error: "slow down" });
+    islandRate.set(session, now);
+
+    const event = {
+      id: islandEventSeq++,
+      action: action,
+      fromSession: session,
+      fromName: from.name,
+      toSession: toSession,
+      at: now
+    };
+    islandEvents.push(event);
+    return sendJson(res, 200, { ok: true, event: event });
+  });
+}
+
+function handleIslandLeave(req, res) {
+  readBody(req, 1024, function (error, raw) {
+    if (!error) {
+      try {
+        const body = JSON.parse(raw || "{}");
+        const session = islandSafeId(body.session);
+        if (session) {
+          islandPresence.delete(session);
+          islandRate.delete(session);
+        }
+      } catch (e) {}
+    }
+    return sendJson(res, 200, { ok: true });
+  });
+}
+
 /* ---------------------------- 本地静态服务 ------------------------------- */
 
 function serveStatic(req, res, url) {
@@ -629,6 +775,18 @@ const server = http.createServer(function (req, res) {
         return handleSettingsPost(req, res);
       }
       return sendJson(res, 405, { ok: false, error: "method not allowed" });
+    }
+
+    if (url.pathname === "/api/island/sync" && req.method === "POST") {
+      return handleIslandSync(req, res);
+    }
+
+    if (url.pathname === "/api/island/interact" && req.method === "POST") {
+      return handleIslandInteract(req, res);
+    }
+
+    if (url.pathname === "/api/island/leave" && req.method === "POST") {
+      return handleIslandLeave(req, res);
     }
 
     if (url.pathname === "/api/checkin") {

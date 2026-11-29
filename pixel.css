@@ -1545,3 +1545,75 @@ button { font-family: inherit; }
 .island-hud { z-index: 12; }
 .island-hint { z-index: 11; }
 .island-foot { z-index: 10; }
+
+/* ==========================================================================
+   v7 · 远端的角色 / 双人互动
+   ========================================================================== */
+
+.island-name.is-remote {
+  border-color: var(--rose2);
+  background: #FDF0F0;
+}
+
+.emote-menu {
+  position: fixed;
+  left: 50%;
+  bottom: max(86px, calc(env(safe-area-inset-bottom) + 74px));
+  z-index: 35;
+  transform: translateX(-50%);
+  width: min(92vw, 390px);
+  padding: 12px 12px 10px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 6px 6px 0 rgba(75, 58, 58, .28);
+}
+
+.emote-title {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.emote-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.emote-btn {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 3px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 rgba(75, 58, 58, .22);
+}
+
+.emote-btn:hover { background: var(--pink); }
+
+.emote-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: 2px;
+  padding: 0;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.emote-close:hover { background: var(--pink); }

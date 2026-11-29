@@ -497,6 +497,7 @@
       player.pending = null;
     }
     rebuildIslanders();
+    syncIsland();
   }
 
   function updateIslanders(dt) {
@@ -658,6 +659,8 @@
     var layer = byId("creator-layer");
     if (layer) layer.hidden = true;
     showToast(isEdit ? "改好了" : "欢迎上岛，" + name);
+    startPresenceSync();
+    syncIsland();
   }
 
   function bindCreator() {
@@ -702,7 +705,9 @@
     if (activeId) {
       saveActive();
       rebuildIslanders();
+      startPresenceSync();
     } else {
+      stopPresenceSync();
       showCreator(null);
     }
   }
@@ -729,7 +734,7 @@
       '<div class="char-create-row"><button class="pixel-btn" type="button" id="char-add">＋ 新建一个角色</button>' +
       (current ? '<button class="pixel-btn" type="button" id="char-edit">改名字 / 换样子</button>' : "") +
       "</div>" +
-      '<p class="chars-note">不是当前角色的岛民会自己在岛上散步。</p></div>';
+      '<p class="chars-note">' + (remotes.length ? "岛上现在还有 " + remotes.length + " 个角色在线。" : "岛上暂时只有你，对方上岛后就能互相看见。") + " 不是当前角色的角色会自己在岛上散步。</p></div>";
 
     Array.prototype.forEach.call(body.querySelectorAll("[data-preview]"), function (canvasEl) {
       var profile = profileById(canvasEl.getAttribute("data-preview"));
@@ -775,9 +780,292 @@
           }
         }
         rebuildIslanders();
+        if (activeId) syncIsland();
+        else {
+          stopPresenceSync();
+          leaveIsland();
+        }
         renderCharacters(body);
       });
     });
+  }
+
+  /* ------------------------------ 另一个设备上的角色 ---------------------- */
+
+  var remotes = [];
+  var islandSession = null;
+  var syncTimer = null;
+  var syncBusy = false;
+  var syncSince = 0;
+  var syncFailures = 0;
+  var emoteTarget = null;
+  var emoteCooldownUntil = 0;
+  var emoteBound = false;
+
+  var EMOTE_SEND = {
+    wave: "你向 %s 挥了挥手",
+    heart: "你给 %s 比了个心",
+    flower: "你送了 %s 一朵花",
+    hug: "你抱了抱 %s"
+  };
+  var EMOTE_RECV = {
+    wave: "%s 对你挥了挥手",
+    heart: "%s 给你比了个心",
+    flower: "%s 送了你一朵花",
+    hug: "%s 抱了抱你"
+  };
+
+  function getIslandSession() {
+    if (islandSession) return islandSession;
+    try {
+      var saved = sessionStorage.getItem("island-session");
+      if (!saved) {
+        saved = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+        sessionStorage.setItem("island-session", saved);
+      }
+      islandSession = saved;
+    } catch (error) {
+      islandSession = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+    }
+    return islandSession;
+  }
+
+  function makeRemote(entry) {
+    return {
+      session: entry.session,
+      id: entry.id,
+      name: entry.name,
+      gender: entry.gender,
+      lookId: entry.lookId,
+      x: Number(entry.x) || 0,
+      y: Number(entry.y) || 0,
+      targetX: Number(entry.x) || 0,
+      targetY: Number(entry.y) || 0,
+      facing: Number(entry.facing) < 0 ? -1 : 1,
+      walking: !!entry.walking,
+      sailing: !!entry.sailing,
+      step: 0
+    };
+  }
+
+  function updateRemoteTarget(remote, entry) {
+    remote.id = entry.id;
+    remote.name = entry.name;
+    remote.gender = entry.gender;
+    remote.lookId = entry.lookId;
+    remote.targetX = Number(entry.x) || remote.targetX;
+    remote.targetY = Number(entry.y) || remote.targetY;
+    remote.facing = Number(entry.facing) < 0 ? -1 : 1;
+    remote.sailing = !!entry.sailing;
+    remote.remoteWalking = !!entry.walking;
+  }
+
+  function applyRemotes(list) {
+    var current = activeProfile ? activeProfile() : null;
+    var bySession = {};
+    remotes.forEach(function (remote) { bySession[remote.session] = remote; });
+    var next = [];
+    var seenIds = {};
+    (list || []).forEach(function (entry) {
+      if (!entry || !entry.session || entry.session === getIslandSession()) return;
+      if (current && entry.id === current.id) return;
+      if (seenIds[entry.id]) return;
+      seenIds[entry.id] = true;
+      var remote = bySession[entry.session];
+      if (!remote) remote = makeRemote(entry);
+      else updateRemoteTarget(remote, entry);
+      next.push(remote);
+    });
+    remotes.length = 0;
+    Array.prototype.push.apply(remotes, next);
+    if (emoteTarget && !remotes.some(function (remote) { return remote.session === emoteTarget.session; })) {
+      hideEmoteMenu();
+    }
+  }
+
+  function updateRemotes(dt) {
+    remotes.forEach(function (remote) {
+      var dx = remote.targetX - remote.x;
+      var dy = remote.targetY - remote.y;
+      var distance = Math.hypot(dx, dy);
+      if (distance > 1) {
+        var k = Math.min(1, dt * 5);
+        remote.x += dx * k;
+        remote.y += dy * k;
+        if (Math.abs(dx) > 0.6) remote.facing = dx > 0 ? 1 : -1;
+        remote.walking = true;
+        remote.step += dt;
+      } else {
+        remote.x = remote.targetX;
+        remote.y = remote.targetY;
+        remote.walking = false;
+      }
+    });
+  }
+
+  function drawRemote(remote, ox, oy) {
+    var set = (sprites.characters && sprites.characters[remote.lookId]) || null;
+    if (!set) {
+      var keys = sprites.characters ? Object.keys(sprites.characters) : [];
+      set = keys.length ? sprites.characters[keys[0]] : null;
+    }
+    if (!set) return;
+    var frame = remote.walking ? Math.floor(remote.step * 7) % 2 : 0;
+    var sprite = set[frame];
+    var x = remote.x - ox;
+    var y = remote.y - oy;
+    if (remote.sailing) {
+      drawBoat(x, y, state.time);
+      drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 9, remote.facing);
+    } else {
+      ctx.fillStyle = "rgba(35,31,34,.22)";
+      ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
+      drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4, remote.facing);
+    }
+  }
+
+  function remoteAt(wx, wy) {
+    for (var i = 0; i < remotes.length; i++) {
+      var remote = remotes[i];
+      if (Math.hypot(wx - remote.x, wy - remote.y) < 20) return remote;
+    }
+    return null;
+  }
+
+  function presencePayload() {
+    var profile = activeProfile ? activeProfile() : null;
+    if (!profile) return null;
+    return {
+      session: getIslandSession(),
+      id: profile.id,
+      name: String(profile.name || "").slice(0, 12),
+      gender: profile.gender,
+      lookId: profile.lookId,
+      x: Math.round(player.x),
+      y: Math.round(player.y),
+      facing: player.facing,
+      walking: player.walking ? 1 : 0,
+      sailing: waterAtPixel(player.x, player.y) ? 1 : 0,
+      since: syncSince
+    };
+  }
+
+  async function syncIsland() {
+    if (syncBusy) return;
+    if (!(await apiCheck())) return;
+    var payload = presencePayload();
+    if (!payload) return;
+    syncBusy = true;
+    try {
+      var response = await fetch("./api/island/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      var data = await response.json();
+      if (!data || !data.ok) throw new Error("bad response");
+      applyRemotes(data.characters || []);
+      if (typeof data.cursor === "number") syncSince = data.cursor;
+      (data.events || []).forEach(handleRemoteEvent);
+      syncFailures = 0;
+    } catch (error) {
+      syncFailures++;
+      if (syncFailures === 3) showToast("和岛上的连接有点不稳…", true);
+    }
+    syncBusy = false;
+  }
+
+  function startPresenceSync() {
+    getIslandSession();
+    if (syncTimer) return;
+    syncTimer = setInterval(syncIsland, 1500);
+    setTimeout(syncIsland, 400);
+  }
+
+  function stopPresenceSync() {
+    if (syncTimer) {
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+    remotes.length = 0;
+  }
+
+  function leaveIsland() {
+    if (!islandSession) return;
+    try {
+      var blob = new Blob([JSON.stringify({ session: islandSession })], { type: "application/json" });
+      navigator.sendBeacon("./api/island/leave", blob);
+    } catch (error) {}
+  }
+
+  function handleRemoteEvent(event) {
+    if (!event || !event.action) return;
+    var remote = remotes.filter(function (item) { return item.session === event.fromSession; })[0];
+    var name = event.fromName || (remote && remote.name) || "对方";
+    var text = (EMOTE_RECV[event.action] || "%s 对你打了个招呼").replace("%s", name);
+    showToast(text);
+    if (remote) spawnHearts(remote.x, remote.y - 18, event.action === "heart" ? 7 : 4);
+  }
+
+  function bindEmoteMenu() {
+    if (emoteBound) return;
+    emoteBound = true;
+    var menu = byId("emote-menu");
+    if (!menu) return;
+    menu.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest("[data-emote]") : null;
+      if (button) {
+        sendEmote(button.getAttribute("data-emote"));
+        return;
+      }
+      if (event.target && event.target.id === "emote-close") hideEmoteMenu();
+    });
+  }
+
+  function openEmoteMenu(remote) {
+    if (!remote) return;
+    emoteTarget = remote;
+    var menu = byId("emote-menu");
+    var title = byId("emote-title");
+    if (title) title.textContent = "对 " + remote.name;
+    if (menu) menu.hidden = false;
+  }
+
+  function hideEmoteMenu() {
+    var menu = byId("emote-menu");
+    if (menu) menu.hidden = true;
+    emoteTarget = null;
+  }
+
+  async function sendEmote(action) {
+    if (!emoteTarget) return;
+    if (Date.now() < emoteCooldownUntil) {
+      showToast("慢一点，一个一个来");
+      return;
+    }
+    var target = emoteTarget;
+    hideEmoteMenu();
+    emoteCooldownUntil = Date.now() + 2200;
+    try {
+      var response = await fetch("./api/island/interact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session: getIslandSession(),
+          toSession: target.session,
+          action: action
+        })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "offline");
+    } catch (error) {
+      showToast("没送到，对方可能不在岛上了", true);
+      return;
+    }
+    var text = (EMOTE_SEND[action] || "你向 %s 打了个招呼").replace("%s", target.name);
+    showToast(text);
+    spawnHearts(player.x, player.y - 20, action === "heart" ? 7 : 4);
   }
 
   /* ------------------------------ 像素精灵 -------------------------------- */
@@ -2849,6 +3137,7 @@
 
   function openPanel(id) {
     if (!layer) return;
+    hideEmoteMenu();
     state.panelOpen = true;
     panelToken++;
     var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
@@ -3282,6 +3571,9 @@
     islanders.forEach(function (isl) {
       entries.push({ key: "npc-" + isl.profile.id, name: isl.profile.name, x: isl.x, y: isl.y, offY: 18, pet: false });
     });
+    remotes.forEach(function (remote) {
+      entries.push({ key: "remote-" + remote.session, name: remote.name, x: remote.x, y: remote.y, offY: 22, pet: false, remote: true });
+    });
     pets.forEach(function (pet) {
       entries.push({ key: "pet-" + pet.id, name: pet.name, x: pet.x, y: pet.y, offY: 13, pet: true });
     });
@@ -3292,7 +3584,7 @@
       var el = labels[entry.key];
       if (!el) {
         el = document.createElement("span");
-        el.className = "island-name" + (entry.pet ? " is-pet" : "") + (entry.self ? " is-self" : "");
+        el.className = "island-name" + (entry.pet ? " is-pet" : "") + (entry.self ? " is-self" : "") + (entry.remote ? " is-remote" : "");
         stage.appendChild(el);
         labels[entry.key] = el;
       }
@@ -3350,6 +3642,7 @@
     var drawables = [];
     pets.forEach(function (pet) { drawables.push({ y: pet.y, draw: function () { drawPet(pet, ox, oy); } }); });
     islanders.forEach(function (isl) { drawables.push({ y: isl.y, draw: function () { drawIslander(isl, ox, oy); } }); });
+    remotes.forEach(function (remote) { drawables.push({ y: remote.y, draw: function () { drawRemote(remote, ox, oy); } }); });
     drawables.push({ y: player.y, draw: function () { drawPlayer(ox, oy); } });
     drawables.sort(function (a, b) { return a.y - b.y; });
     drawables.forEach(function (d) { d.draw(); });
@@ -3442,6 +3735,14 @@
       wx = q.x; wy = q.y;
     }
 
+    var remote = remoteAt(wx, wy);
+    if (remote) {
+      openEmoteMenu(remote);
+      return;
+    }
+    var emoteMenu = byId("emote-menu");
+    if (emoteMenu && !emoteMenu.hidden) hideEmoteMenu();
+
     var pet = petAt(wx, wy);
     if (pet) {
       petInteract(pet);
@@ -3516,6 +3817,7 @@
       updatePlayer(dt);
       updatePets(dt);
       updateIslanders(dt);
+      updateRemotes(dt);
       updateParticles(dt);
       updateExtras(dt);
       updateHint();
@@ -3545,6 +3847,12 @@
     if (mapBtn) mapBtn.addEventListener("click", function () { openPanel("map"); });
     var charBtn = byId("btn-character");
     if (charBtn) charBtn.addEventListener("click", function () { openPanel("characters"); });
+    bindEmoteMenu();
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) syncIsland();
+    });
+    window.addEventListener("pagehide", leaveIsland);
+    window.addEventListener("beforeunload", leaveIsland);
     initInput();
     resize();
     updateCamera(1);
@@ -3553,7 +3861,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {
