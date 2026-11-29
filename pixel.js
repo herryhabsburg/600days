@@ -97,10 +97,15 @@
     y: 36 * TILE + 8,
     facing: 1,
     walking: false,
+    sailing: false,
     step: 0,
     path: [],
     pending: null
   };
+
+  var DOCK_BOAT = { x: 30 * TILE + 8, y: 39 * TILE + 6 };
+  var lastDockWarn = 0;
+  var interaction = null;
 
   var keys = { left: false, right: false, up: false, down: false };
   var state = {
@@ -200,8 +205,27 @@
     return walkableTile(x, y) && !isWater(tileAt(x, y));
   }
 
+  function walkableWaterTile(x, y) {
+    return walkableTile(x, y) && isWater(tileAt(x, y));
+  }
+
   function waterAtPixel(x, y) {
     return isWater(tileAt(Math.floor(x / TILE), Math.floor((y + 4) / TILE)));
+  }
+
+  // 在岛上只能走陆地，出海后只能走海面；上下船必须到码头的船那里
+  function canPlayerWalkTile(x, y) {
+    if (!walkableTile(x, y)) return false;
+    var water = isWater(tileAt(x, y));
+    return player.sailing ? water : !water;
+  }
+
+  function nearDockBoat(radius) {
+    return Math.hypot(player.x - DOCK_BOAT.x, player.y - DOCK_BOAT.y) < (radius || 46);
+  }
+
+  function boatClickAt(wx, wy) {
+    return Math.hypot(wx - DOCK_BOAT.x, wy - DOCK_BOAT.y) < 26;
   }
 
   /* ------------------------------ 地图生成 -------------------------------- */
@@ -441,7 +465,7 @@
   }
 
   function makeIslander(profile, x, y) {
-    var spot = nearestWalkable(Math.floor(x / TILE), Math.floor((y + 4) / TILE), true);
+    var spot = nearestWalkable(Math.floor(x / TILE), Math.floor((y + 4) / TILE), "land");
     if (!spot) spot = { x: 28, y: 36 };
     return {
       profile: profile,
@@ -509,7 +533,7 @@
           var tx = Math.round(isl.x / TILE) + Math.floor(rand() * 9) - 4;
           var ty = Math.round(isl.y / TILE) + Math.floor(rand() * 9) - 4;
           if (walkableLandTile(tx, ty)) {
-            var path = findPath(Math.floor(isl.x / TILE), Math.floor(isl.y / TILE), tx, ty, true);
+            var path = findPath(Math.floor(isl.x / TILE), Math.floor(isl.y / TILE), tx, ty, "land");
             if (path.length) {
               isl.path = path;
               isl.moving = true;
@@ -801,6 +825,7 @@
   var emoteTarget = null;
   var emoteCooldownUntil = 0;
   var emoteBound = false;
+  var seenEvents = {};
 
   var EMOTE_SEND = {
     wave: "你向 %s 挥了挥手",
@@ -885,6 +910,10 @@
 
   function updateRemotes(dt) {
     remotes.forEach(function (remote) {
+      if (remote.lockedUntil && performance.now() < remote.lockedUntil) {
+        remote.walking = false;
+        return;
+      }
       var dx = remote.targetX - remote.x;
       var dy = remote.targetY - remote.y;
       var distance = Math.hypot(dx, dy);
@@ -945,7 +974,7 @@
       y: Math.round(player.y),
       facing: player.facing,
       walking: player.walking ? 1 : 0,
-      sailing: waterAtPixel(player.x, player.y) ? 1 : 0,
+      sailing: player.sailing ? 1 : 0,
       since: syncSince
     };
   }
@@ -999,13 +1028,137 @@
     } catch (error) {}
   }
 
+  var EMOTE_VERB = {
+    wave: "挥了挥手",
+    heart: "比了个心",
+    flower: "送了一朵花",
+    hug: "抱了抱"
+  };
+
+  function interactionPartner() {
+    if (!interaction) return null;
+    var list = remotes.filter(function (remote) { return remote.session === interaction.partnerSession; });
+    return list.length ? list[0] : null;
+  }
+
   function handleRemoteEvent(event) {
     if (!event || !event.action) return;
-    var remote = remotes.filter(function (item) { return item.session === event.fromSession; })[0];
-    var name = event.fromName || (remote && remote.name) || "对方";
-    var text = (EMOTE_RECV[event.action] || "%s 对你打了个招呼").replace("%s", name);
-    showToast(text);
-    if (remote) spawnHearts(remote.x, remote.y - 18, event.action === "heart" ? 7 : 4);
+    if (seenEvents[event.id]) return;
+    seenEvents[event.id] = true;
+    if (interaction) return;
+    startInteraction(event);
+  }
+
+  function startInteraction(event) {
+    var mySession = getIslandSession();
+    var incoming = event.toSession === mySession;
+    var partnerSession = incoming ? event.fromSession : event.toSession;
+    var partnerName = incoming ? (event.fromName || "对方") : (event.toName || "对方");
+    interaction = {
+      id: event.id,
+      action: event.action,
+      start: performance.now(),
+      duration: Math.max(1200, Number(event.duration) || 2800),
+      partnerSession: partnerSession,
+      partnerName: partnerName,
+      incoming: incoming,
+      heartTimer: 0
+    };
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    var partner = interactionPartner();
+    if (partner) {
+      partner.lockedUntil = performance.now() + interaction.duration;
+      var dx = player.x - partner.x;
+      if (Math.abs(dx) > 1) {
+        partner.facing = dx >= 0 ? 1 : -1;
+        player.facing = dx >= 0 ? -1 : 1;
+      }
+    }
+    var banner = byId("emote-banner");
+    var text = byId("emote-banner-text");
+    if (text) {
+      var verb = EMOTE_VERB[interaction.action] || "打了招呼";
+      text.textContent = incoming ? (interaction.partnerName + " 对你" + verb) : ("你向 " + interaction.partnerName + verb);
+    }
+    if (banner) banner.hidden = false;
+    var fill = byId("emote-banner-fill");
+    if (fill) fill.style.width = "100%";
+    spawnHearts(partner ? partner.x : player.x, (partner ? partner.y : player.y) - 20, 5);
+    hideEmoteMenu();
+  }
+
+  function endInteraction() {
+    interaction = null;
+    var banner = byId("emote-banner");
+    if (banner) banner.hidden = true;
+  }
+
+  function updateInteraction(dt) {
+    if (!interaction) return;
+    var elapsed = performance.now() - interaction.start;
+    var fill = byId("emote-banner-fill");
+    if (fill) fill.style.width = Math.max(0, Math.round((1 - elapsed / interaction.duration) * 100)) + "%";
+    interaction.heartTimer += dt;
+    if (interaction.heartTimer > 0.55) {
+      interaction.heartTimer = 0;
+      var partner = interactionPartner();
+      spawnHearts(partner ? partner.x : player.x, (partner ? partner.y : player.y) - 20, 1);
+    }
+    if (elapsed >= interaction.duration) endInteraction();
+  }
+
+  function drawEffectSprite(sprite, x, y, scale) {
+    if (!sprite) return;
+    ctx.drawImage(sprite, Math.round(x), Math.round(y), sprite.width * scale, sprite.height * scale);
+  }
+
+  function drawInteraction(ox, oy, t) {
+    if (!interaction) return;
+    var partner = interactionPartner();
+    var lx = player.x - ox;
+    var ly = player.y - oy;
+    var rx = partner ? partner.x - ox : lx;
+    var ry = partner ? partner.y - oy : ly;
+    var elapsed = performance.now() - interaction.start;
+    var bob = Math.round(Math.sin(elapsed / 140) * 2);
+    var action = interaction.action;
+
+    if (action === "wave") {
+      drawEffectSprite(sprites.hand, lx - 6, ly - 42 + bob, 2);
+      if (partner) drawEffectSprite(sprites.hand, rx - 6, ry - 42 - bob, 2);
+      ctx.fillStyle = "#C98D94";
+      for (var i = 0; i < 3; i++) {
+        var ax = lx + 10 + i * 3;
+        var ay = ly - 40 - i * 3 + bob;
+        ctx.fillRect(Math.round(ax), Math.round(ay), 2, 1);
+        ctx.fillRect(Math.round(ax), Math.round(ay - 2), 1, 1);
+      }
+    } else if (action === "heart") {
+      for (var k = 0; k < 3; k++) {
+        var p = ((elapsed / 900) + k / 3) % 1;
+        var midX = (lx + rx) / 2;
+        drawEffectSprite(sprites.heart, midX - 14 + Math.sin(p * Math.PI * 2) * 12, Math.min(ly, ry) - 30 - p * 44, 2);
+      }
+      drawEffectSprite(sprites.heart, lx - 7, ly - 40 + bob, 2);
+      if (partner) drawEffectSprite(sprites.heart, rx - 7, ry - 40 - bob, 2);
+    } else if (action === "flower") {
+      var sender = interaction.incoming ? { x: rx, y: ry } : { x: lx, y: ly };
+      var receiver = interaction.incoming ? { x: lx, y: ly } : { x: rx, y: ry };
+      var progress = Math.min(1, elapsed / interaction.duration);
+      var fx = sender.x + (receiver.x - sender.x) * progress;
+      var fy = sender.y + (receiver.y - sender.y) * progress - Math.sin(Math.PI * progress) * 26 - 30;
+      drawEffectSprite(sprites.flower, fx - 7, fy, 2);
+      drawEffectSprite(sprites.flower, lx - 7, ly - 40 + bob, 1);
+      if (partner) drawEffectSprite(sprites.flower, rx - 7, ry - 40 - bob, 1);
+    } else if (action === "hug") {
+      var hugX = (lx + rx) / 2;
+      var hugY = Math.min(ly, ry) - 34;
+      drawEffectSprite(sprites.heart, hugX - 21, hugY - 10 + bob, 3);
+      drawEffectSprite(sprites.heart, lx - 7, ly - 40 + bob, 2);
+      if (partner) drawEffectSprite(sprites.heart, rx - 7, ry - 40 - bob, 2);
+    }
   }
 
   function bindEmoteMenu() {
@@ -1045,6 +1198,17 @@
       return;
     }
     var target = emoteTarget;
+    var partner = remotes.filter(function (item) { return item.session === target.session; })[0];
+    if (!partner) {
+      hideEmoteMenu();
+      showToast("对方好像不在岛上了", true);
+      return;
+    }
+    if (Math.hypot(player.x - partner.x, player.y - partner.y) > 210) {
+      hideEmoteMenu();
+      showToast("走近一点再互动");
+      return;
+    }
     hideEmoteMenu();
     emoteCooldownUntil = Date.now() + 2200;
     try {
@@ -1059,13 +1223,10 @@
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) throw new Error((data && data.error) || "offline");
+      if (data.event) handleRemoteEvent(data.event);
     } catch (error) {
       showToast("没送到，对方可能不在岛上了", true);
-      return;
     }
-    var text = (EMOTE_SEND[action] || "你向 %s 打了个招呼").replace("%s", target.name);
-    showToast(text);
-    spawnHearts(player.x, player.y - 20, action === "heart" ? 7 : 4);
   }
 
   /* ------------------------------ 像素精灵 -------------------------------- */
@@ -1285,6 +1446,33 @@
       corgi: [makeSprite(CORGI_A, corgiPal), makeSprite(CORGI_B, corgiPal)],
       tusong: [makeSprite(TUSONG_A, tusongPal), makeSprite(TUSONG_B, tusongPal)]
     };
+
+    sprites.heart = makeSprite([
+      ".XX.XX.",
+      "XXXXXXX",
+      "XXXXXXX",
+      ".XXXXX.",
+      "..XXX..",
+      "...X..."
+    ], { X: "#E87A8A" });
+    sprites.flower = makeSprite([
+      "..P.P..",
+      ".PPPPP.",
+      "PPGYPPP",
+      "PPGYPPP",
+      ".PPPPP.",
+      "..P.P..",
+      "...G..."
+    ], { P: "#E8A0B0", G: "#6E8F5E", Y: "#FFD98A" });
+    sprites.hand = makeSprite([
+      "..SS...",
+      ".SSSS..",
+      "SSSSSS.",
+      "SSSSSS.",
+      "SSSSS..",
+      ".SSS...",
+      ".SS...."
+    ], { S: "#F2C9A8" });
   }
 
   function avatarSprite(frame) {
@@ -1720,8 +1908,14 @@
 
   /* ------------------------------ 寻路 ------------------------------------ */
 
-  function nearestWalkable(x, y, landOnly) {
-    var canWalk = landOnly ? walkableLandTile : walkableTile;
+  function islandWalkFn(mode) {
+    if (mode === "land") return walkableLandTile;
+    if (mode === "water") return walkableWaterTile;
+    return walkableTile;
+  }
+
+  function nearestWalkable(x, y, mode) {
+    var canWalk = islandWalkFn(mode);
     if (canWalk(x, y)) return { x: x, y: y };
     for (var r = 1; r <= 5; r++) {
       for (var dy = -r; dy <= r; dy++) {
@@ -1734,9 +1928,9 @@
     return null;
   }
 
-  function findPath(sx, sy, tx, ty, landOnly) {
-    var canWalk = landOnly ? walkableLandTile : walkableTile;
-    var target = nearestWalkable(tx, ty, landOnly);
+  function findPath(sx, sy, tx, ty, mode) {
+    var canWalk = islandWalkFn(mode);
+    var target = nearestWalkable(tx, ty, mode);
     if (!target || !canWalk(sx, sy)) return [];
     tx = target.x;
     ty = target.y;
@@ -1775,7 +1969,7 @@
         if (nx === sx && ny === sy) continue;
         var nk = nx + "," + ny;
         var type = terrain[ny * COLS + nx];
-        var cost = landOnly || !isWater(type) ? 1 : 3;
+        var cost = mode === "all" && isWater(type) ? 3 : 1;
         var tentative = gScore[curKey] + cost;
         if (gScore[nk] !== undefined && tentative >= gScore[nk]) continue;
         gScore[nk] = tentative;
@@ -1790,7 +1984,7 @@
   function moveTo(tx, ty, pendingId) {
     var sx = Math.floor(player.x / TILE);
     var sy = Math.floor(player.y / TILE);
-    var path = findPath(sx, sy, tx, ty);
+    var path = findPath(sx, sy, tx, ty, player.sailing ? "water" : "land");
     player.path = path;
     player.pending = pendingId || null;
     player.walking = path.length > 0;
@@ -1801,10 +1995,10 @@
     var ny = player.y + dy;
     var feetX = Math.floor(nx / TILE);
     var feetY = Math.floor((ny + 4) / TILE);
-    if (walkableTile(feetX, feetY)) player.x = nx;
+    if (canPlayerWalkTile(feetX, feetY)) player.x = nx;
     var feetX2 = Math.floor(player.x / TILE);
     var feetY2 = Math.floor((player.y + dy + 4) / TILE);
-    if (walkableTile(feetX2, feetY2)) player.y = ny;
+    if (canPlayerWalkTile(feetX2, feetY2)) player.y = ny;
   }
 
   /* ------------------------------ 交互提示 -------------------------------- */
@@ -1824,8 +2018,9 @@
   }
 
   function updateHint() {
-    if (state.panelOpen) {
+    if (state.panelOpen || state.creatorOpen || interaction) {
       hintEl.hidden = true;
+      hideDockAction();
       return;
     }
     var b = nearestBuilding();
@@ -1834,16 +2029,81 @@
       hintEl.hidden = false;
       if (hintKeyEl) hintKeyEl.hidden = false;
       hintText.textContent = "进入 " + b.name;
+      hideDockAction();
       return;
     }
+    hintEl.hidden = true;
+    if (nearDockBoat()) {
+      showDockAction();
+      return;
+    }
+    hideDockAction();
     var pondDist = Math.hypot(player.x - (36.5 * TILE), player.y - (28.5 * TILE));
     if (pondDist < 74) {
       hintEl.hidden = false;
       if (hintKeyEl) hintKeyEl.hidden = true;
       hintText.textContent = "点一下池塘喂鱼";
-      return;
     }
-    hintEl.hidden = true;
+  }
+
+  function showDockAction() {
+    var button = byId("dock-action");
+    if (!button) return;
+    button.hidden = false;
+    button.textContent = player.sailing ? "上岛" : "出海";
+  }
+
+  function hideDockAction() {
+    var button = byId("dock-action");
+    if (button) button.hidden = true;
+  }
+
+  async function chooseDockAction() {
+    if (state.panelOpen || state.creatorOpen || interaction) return;
+    if (!nearDockBoat()) return;
+    if (!player.sailing) {
+      var goOut = await askConfirm("现在出海吗？", {
+        title: "码头 · 出海",
+        desc: "海上可以开船绕着小岛转。想回来的时候，开回码头这条船旁边再选上岛。",
+        confirmText: "出海",
+        cancelText: "先不了"
+      });
+      if (goOut) setSailing(true);
+    } else {
+      var goIn = await askConfirm("要上岛吗？", {
+        title: "码头 · 上岛",
+        desc: "上去以后可以在岛上走路；想再出海就回码头找这条船。",
+        confirmText: "上岛",
+        cancelText: "再漂会儿"
+      });
+      if (goIn) setSailing(false);
+    }
+  }
+
+  function setSailing(value) {
+    if (!!value === player.sailing) return;
+    player.sailing = !!value;
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    if (player.sailing) {
+      player.x = 30 * TILE + 8;
+      player.y = 40 * TILE + 8;
+      player.facing = 1;
+      ripples.push({ x: player.x, y: player.y + 6, t: 0 });
+      spawnHearts(player.x, player.y - 12, 3);
+      showToast("出海了，绕岛转转吧");
+    } else {
+      player.x = 28 * TILE + 8;
+      player.y = 39 * TILE + 8;
+      player.facing = -1;
+      ripples.push({ x: player.x, y: player.y + 6, t: 0 });
+      spawnHearts(player.x, player.y - 12, 3);
+      showToast("回到岛上了");
+    }
+    updateCamera(1);
+    updateHint();
+    if (typeof syncIsland === "function") syncIsland();
   }
 
   function openBuilding(b) {
@@ -2085,8 +2345,15 @@
     if (resolve) resolve(value);
   }
 
-  function askConfirm(text) {
-    return openDialog({ title: "确认一下", desc: text, input: false, confirmText: "确定" }).then(function (v) {
+  function askConfirm(text, options) {
+    options = options || {};
+    return openDialog({
+      title: options.title || "确认一下",
+      desc: text,
+      input: false,
+      confirmText: options.confirmText || "确定",
+      cancelText: options.cancelText || "取消"
+    }).then(function (v) {
       return v === true;
     });
   }
@@ -2399,6 +2666,7 @@
         '<button class="pixel-btn small" type="button" id="home-change">换一张</button>' +
         (hero ? '<button class="pixel-btn small" type="button" id="home-reset">恢复默认</button>' : "") +
       "</div>" +
+      '<div class="home-members-row"><button class="pixel-btn small" type="button" id="home-members">上岛成员</button></div>' +
       "</div>";
   }
 
@@ -2425,6 +2693,10 @@
             .catch(function () { showToast("照片没保存上", true); });
         });
       });
+    }
+    var membersButton = byId("home-members");
+    if (membersButton) {
+      membersButton.addEventListener("click", function () { openPanel("members"); });
     }
     var reset = byId("home-reset");
     if (reset) {
@@ -3098,6 +3370,10 @@
 
     function go(b) {
       if (!b) return;
+      if (player.sailing) {
+        showToast("先开回码头，从船那里上岛");
+        return;
+      }
       closePanel();
       moveTo(b.door[0], b.door[1], b.id);
       showToast("走过去：" + b.name);
@@ -3124,6 +3400,66 @@
     var count = shells.filter(function (shell) { return shell.collected; }).length;
     body.innerHTML = '<p class="panel-note">' + esc(C.shellSecret || "") + "</p>" +
       '<p class="shell-count">贝壳 ' + count + " / 3</p>";
+  }
+
+  /* ------------------------------ 上岛成员 -------------------------------- */
+
+  function relativeTime(timestamp) {
+    var diff = Date.now() - Number(timestamp || 0);
+    if (!Number.isFinite(diff) || diff < 0) diff = 0;
+    var minute = 60000;
+    if (diff < minute) return "刚刚";
+    if (diff < 60 * minute) return Math.floor(diff / minute) + " 分钟前";
+    if (diff < 24 * 60 * minute) return Math.floor(diff / (60 * minute)) + " 小时前";
+    return Math.floor(diff / (24 * 60 * minute)) + " 天前";
+  }
+
+  var MEMBER_STATUS = { island: "在岛上", sailing: "出海", offline: "已下线" };
+
+  async function renderMembers(body) {
+    var token = ++panelToken;
+    body.innerHTML = '<p class="panel-note">正在数人头…</p>';
+    var api = await apiCheck();
+    var members = [];
+    if (api) {
+      try {
+        var data = await apiGet("/island/members");
+        members = data.members || [];
+      } catch (error) {}
+    }
+    if (token !== panelToken || !state.panelOpen) return;
+
+    if (!members.length) {
+      var current = activeProfile();
+      if (current) {
+        members = [{ id: current.id, name: current.name, gender: current.gender, lookId: current.lookId, status: "island", lastSeen: Date.now() }];
+      }
+    }
+
+    var rows = members.map(function (member) {
+      var status = MEMBER_STATUS[member.status] ? member.status : "offline";
+      var timeText = status === "offline"
+        ? "上次在线 " + relativeTime(member.lastSeen)
+        : (status === "sailing" ? "正在海上" : "正在岛上");
+      return '<div class="member-row">' +
+        '<canvas class="member-avatar" data-member-preview="' + esc(member.id) + '" width="40" height="54"></canvas>' +
+        '<div class="member-meta"><span class="member-name">' + esc(member.name) + "</span>" +
+        '<span class="member-time">' + esc(timeText) + "</span></div>" +
+        '<span class="member-status status-' + status + '">' + MEMBER_STATUS[status] + "</span></div>";
+    }).join("");
+
+    body.innerHTML = '<div class="members-wrap">' +
+      '<div class="members-head"><span class="members-count">上岛成员 ' + members.length + " 个</span>" +
+      '<button class="pixel-btn small" type="button" id="members-refresh">刷新</button></div>' +
+      '<div class="member-list">' + (rows || '<div class="members-empty">还没有人上岛</div>') + "</div>" +
+      '<p class="members-note">状态来自服务器：在岛上 / 出海 / 已下线。对方超过 30 秒没动静会先算下线。</p></div>';
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-member-preview]"), function (canvasEl) {
+      var member = members.filter(function (item) { return item.id === canvasEl.getAttribute("data-member-preview"); })[0];
+      if (member) paintAvatarCanvas(canvasEl, member.gender, member.lookId);
+    });
+    var refresh = byId("members-refresh");
+    if (refresh) refresh.addEventListener("click", function () { renderMembers(body); });
   }
 
   /* ------------------------------ 面板外壳 -------------------------------- */
@@ -3160,6 +3496,10 @@
       panelTitle.textContent = "只给你看的一段话";
       panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + esc(C.egg || "") + "</p></div>";
       return;
+    }
+    if (id === "members") {
+      panelTitle.textContent = "上岛成员";
+      return renderMembers(panelBody);
     }
     if (id === "map") {
       panelTitle.textContent = "岛上地图";
@@ -3378,7 +3718,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen) return;
+    if (state.panelOpen || interaction) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -3390,7 +3730,7 @@
       player.path = [];
       player.pending = null;
       var len = Math.hypot(dx, dy) || 1;
-      var speed = waterAtPixel(player.x, player.y) ? 58 : 52;
+      var speed = player.sailing ? 58 : 52;
       moveWithCollision((dx / len) * speed * dt, (dy / len) * speed * dt);
       player.walking = true;
       player.step += dt;
@@ -3404,7 +3744,7 @@
       var vx = target.x - player.x;
       var vy = target.y - player.y;
       var dist = Math.hypot(vx, vy);
-      var speed2 = waterAtPixel(player.x, player.y) ? 56 : 50;
+      var speed2 = player.sailing ? 56 : 50;
       if (dist < 2.5) {
         player.x = target.x;
         player.y = target.y;
@@ -3442,7 +3782,7 @@
           var tx = following ? px + (rand() < 0.5 ? -1 : 1) : Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
           var ty = following ? py + 1 : Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
           if (walkableLandTile(tx, ty)) {
-            var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty, true);
+            var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty, "land");
             if (path.length) {
               pet.path = path;
               pet.moving = true;
@@ -3507,6 +3847,18 @@
     ctx.fillRect(Math.round(x) + 6, by - 27, 2, 3);
   }
 
+  function drawDockPrompt(ox, oy, t) {
+    var x = Math.round(DOCK_BOAT.x - ox);
+    var y = Math.round(DOCK_BOAT.y - oy) - 34 + Math.round(Math.sin(t * 4) * 2);
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(x - 1, y + 6, 2, 5);
+    ctx.fillStyle = PAL.gold;
+    ctx.fillRect(x - 2, y, 4, 3);
+    ctx.fillRect(x - 3, y + 3, 6, 2);
+    ctx.fillStyle = PAL.rose;
+    ctx.fillRect(x - 1, y + 1, 2, 2);
+  }
+
   function drawPlayer(ox, oy) {
     var x = player.x - ox;
     var y = player.y - oy;
@@ -3514,7 +3866,7 @@
     var bob = player.walking ? 0 : Math.round(Math.sin(state.time * 2) * 0.5);
     var sprite = avatarSprite(frame);
     if (!sprite) return;
-    var sailing = waterAtPixel(player.x, player.y);
+    var sailing = player.sailing;
 
     if (sailing) {
       drawBoat(x, y, state.time);
@@ -3637,6 +3989,7 @@
     // 贝壳 / 水花 / 跳鱼
     drawShells(ox, oy, t);
     drawExtras(ox, oy);
+    if (nearDockBoat() && !state.panelOpen && !state.creatorOpen) drawDockPrompt(ox, oy, t);
 
     // 实体按 y 排序
     var drawables = [];
@@ -3652,6 +4005,9 @@
 
     // 夜晚
     if (state.night) drawNight(ox, oy, t);
+
+    // 互动动画
+    if (interaction) drawInteraction(ox, oy, t);
 
     // 名字标签
     updateNameLabels(off);
@@ -3724,7 +4080,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen || state.creatorOpen) return;
+    if (state.panelOpen || state.creatorOpen || interaction) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -3733,6 +4089,11 @@
     } else {
       var q = screenToWorld(event.clientX, event.clientY);
       wx = q.x; wy = q.y;
+    }
+
+    if (boatClickAt(wx, wy)) {
+      chooseDockAction();
+      return;
     }
 
     var remote = remoteAt(wx, wy);
@@ -3768,8 +4129,24 @@
       return;
     }
 
-    if (walkableTile(tx, ty)) {
+    if (canPlayerWalkTile(tx, ty)) {
       moveTo(tx, ty, null);
+      return;
+    }
+    if (!player.sailing && isWater(tileAt(tx, ty))) {
+      var now = Date.now();
+      if (now - lastDockWarn > 2500) {
+        lastDockWarn = now;
+        showToast("出海要去码头的船那里");
+      }
+      return;
+    }
+    if (player.sailing && !isWater(tileAt(tx, ty))) {
+      var now2 = Date.now();
+      if (now2 - lastDockWarn > 2500) {
+        lastDockWarn = now2;
+        showToast("要上岛得开回码头的船那里");
+      }
     }
   }
 
@@ -3781,12 +4158,13 @@
 
     window.addEventListener("keydown", function (event) {
       var key = event.key;
-      if (state.panelOpen || state.creatorOpen) return;
+      if (state.panelOpen || state.creatorOpen || interaction) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
       else if (key === "ArrowDown" || key === "s" || key === "S") { keys.down = true; event.preventDefault(); }
       else if (key === "e" || key === "E" || key === "Enter" || key === " ") {
+        if (nearDockBoat()) { chooseDockAction(); event.preventDefault(); return; }
         var b = nearestBuilding();
         if (b) { interact(b); event.preventDefault(); }
       }
@@ -3813,6 +4191,7 @@
     var dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
     lastTime = now;
 
+    updateInteraction(dt);
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
@@ -3848,6 +4227,8 @@
     var charBtn = byId("btn-character");
     if (charBtn) charBtn.addEventListener("click", function () { openPanel("characters"); });
     bindEmoteMenu();
+    var dockButton = byId("dock-action");
+    if (dockButton) dockButton.addEventListener("click", chooseDockAction);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) syncIsland();
     });

@@ -1617,3 +1617,165 @@ button { font-family: inherit; }
 }
 
 .emote-close:hover { background: var(--pink); }
+
+/* ==========================================================================
+   v8 · 码头上下船 / 互动动画横幅 / 上岛成员
+   ========================================================================== */
+
+.dock-action {
+  position: absolute;
+  left: 50%;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 80px));
+  z-index: 11;
+  transform: translateX(-50%);
+  min-width: 112px;
+  min-height: 46px;
+  padding: 9px 18px;
+  border: 3px solid var(--ink);
+  background: var(--gold);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  letter-spacing: 3px;
+  box-shadow: 4px 4px 0 rgba(75, 58, 58, .3);
+  cursor: pointer;
+  animation: dock-pulse 1.6s steps(2) infinite;
+}
+
+@keyframes dock-pulse {
+  0%, 100% { background: var(--gold); }
+  50% { background: #FFF0C4; }
+}
+
+.dock-action:active { transform: translateX(-50%) translate(2px, 2px); box-shadow: 2px 2px 0 rgba(75, 58, 58, .3); }
+
+.emote-banner {
+  position: absolute;
+  left: 50%;
+  bottom: max(148px, calc(env(safe-area-inset-bottom) + 136px));
+  z-index: 12;
+  transform: translateX(-50%);
+  width: min(88vw, 380px);
+  padding: 10px 14px 12px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 5px 5px 0 rgba(75, 58, 58, .28);
+}
+
+.emote-banner-text {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.emote-banner-bar {
+  height: 7px;
+  border: 2px solid var(--ink);
+  background: var(--pink);
+}
+
+.emote-banner-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--rose);
+  transition: width .1s linear;
+}
+
+.home-members-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+/* 上岛成员 */
+.members-wrap { max-width: 460px; margin: 0 auto; }
+
+.members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.members-count {
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+.member-list { display: grid; gap: 8px; }
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border: 3px solid var(--ink);
+  background: var(--cream);
+  box-shadow: 3px 3px 0 rgba(75, 58, 58, .14);
+}
+
+.member-avatar {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 54px;
+  image-rendering: pixelated;
+  background: rgba(232, 198, 201, .3);
+}
+
+.member-meta { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
+
+.member-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-time { color: var(--ink-soft); font-size: 10px; }
+
+.member-status {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 2px solid var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.member-status.status-island { background: #CFE6C4; color: #3F5E38; border-color: #6E8F5E; }
+.member-status.status-sailing { background: #CFE8F0; color: #37586E; border-color: #5F7B95; }
+.member-status.status-offline { background: #E9E1D6; color: #8A7B6D; border-color: #B7A99A; }
+
+.members-empty {
+  padding: 24px 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: center;
+}
+
+.members-note {
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  line-height: 1.8;
+  letter-spacing: 1px;
+}
+
+@media (max-width: 640px) {
+  .dock-action { bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px)); }
+  .emote-banner { bottom: max(140px, calc(env(safe-area-inset-bottom) + 128px)); }
+}

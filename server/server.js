@@ -36,6 +36,7 @@ const SETTINGS_JSON = path.join(DATA_DIR, "settings.json");
 const SETTINGS_SEED = path.join(DATA_DIR, "settings.seed.json");
 const CHECKINS_JSON = path.join(DATA_DIR, "checkins.json");
 const CHECKINS_SEED = path.join(DATA_DIR, "checkins.seed.json");
+const ISLAND_MEMBERS_JSON = path.join(DATA_DIR, "island-members.json");
 
 const PHOTO_EXT = {
   ".jpg": "image/jpeg",
@@ -559,6 +560,40 @@ const islandEvents = [];
 const islandRate = new Map();
 let islandEventSeq = 1;
 
+let islandMembers = {};
+let islandMembersTimer = null;
+
+function islandLoadMembers() {
+  try {
+    const data = JSON.parse(fs.readFileSync(ISLAND_MEMBERS_JSON, "utf8"));
+    if (data && typeof data === "object" && !Array.isArray(data)) islandMembers = data;
+  } catch (error) {}
+}
+
+function islandSaveMembersSoon() {
+  if (islandMembersTimer) return;
+  islandMembersTimer = setTimeout(function () {
+    islandMembersTimer = null;
+    try {
+      fs.writeFileSync(ISLAND_MEMBERS_JSON, JSON.stringify(islandMembers, null, 2));
+    } catch (error) {}
+  }, 3000);
+}
+
+function islandRemember(entry) {
+  const old = islandMembers[entry.id];
+  islandMembers[entry.id] = {
+    id: entry.id,
+    name: entry.name,
+    gender: entry.gender,
+    lookId: entry.lookId,
+    lastSeen: Date.now()
+  };
+  if (!old || old.name !== entry.name || old.lookId !== entry.lookId || Date.now() - old.lastSeen > 30000) {
+    islandSaveMembersSoon();
+  }
+}
+
 function islandPrune() {
   const now = Date.now();
   islandPresence.forEach(function (entry, session) {
@@ -624,6 +659,7 @@ function handleIslandSync(req, res) {
       sailing: !!body.sailing,
       seen: now
     });
+    islandRemember(islandPresence.get(session));
 
     let since = Number(body.since);
     if (!Number.isFinite(since) || since < 0) since = 0;
@@ -633,7 +669,7 @@ function handleIslandSync(req, res) {
       if (key !== session) characters.push(islandPresencePayload(entry));
     });
     const events = islandEvents.filter(function (event) {
-      return event.id > since && event.toSession === session;
+      return event.id > since && (event.toSession === session || event.fromSession === session);
     });
     return sendJson(res, 200, {
       ok: true,
@@ -672,11 +708,57 @@ function handleIslandInteract(req, res) {
       fromSession: session,
       fromName: from.name,
       toSession: toSession,
+      toName: target.name,
+      duration: 2800,
       at: now
     };
     islandEvents.push(event);
     return sendJson(res, 200, { ok: true, event: event });
   });
+}
+
+function islandMemberList() {
+  islandPrune();
+  const byId = {};
+  islandPresence.forEach(function (entry) {
+    if (!byId[entry.id]) byId[entry.id] = { status: entry.sailing ? "sailing" : "island", seen: entry.seen };
+  });
+  const list = [];
+  Object.keys(islandMembers).forEach(function (id) {
+    const member = islandMembers[id];
+    if (!member || !member.name) return;
+    const online = byId[id];
+    list.push({
+      id: member.id,
+      name: member.name,
+      gender: member.gender,
+      lookId: member.lookId,
+      status: online ? online.status : "offline",
+      lastSeen: member.lastSeen
+    });
+  });
+  islandPresence.forEach(function (entry) {
+    if (islandMembers[entry.id]) return;
+    list.push({
+      id: entry.id,
+      name: entry.name,
+      gender: entry.gender,
+      lookId: entry.lookId,
+      status: entry.sailing ? "sailing" : "island",
+      lastSeen: Date.now()
+    });
+  });
+  list.sort(function (a, b) {
+    const order = { island: 0, sailing: 0, offline: 1 };
+    const diff = (order[a.status] || 0) - (order[b.status] || 0);
+    if (diff !== 0) return diff;
+    return (b.lastSeen || 0) - (a.lastSeen || 0);
+  });
+  return list.slice(0, 60);
+}
+
+function handleIslandMembers(res) {
+  return sendJson(res, 200, { ok: true, members: islandMemberList() });
 }
 
 function handleIslandLeave(req, res) {
@@ -781,6 +863,10 @@ const server = http.createServer(function (req, res) {
       return handleIslandSync(req, res);
     }
 
+    if (url.pathname === "/api/island/members" && req.method === "GET") {
+      return handleIslandMembers(res);
+    }
+
     if (url.pathname === "/api/island/interact" && req.method === "POST") {
       return handleIslandInteract(req, res);
     }
@@ -819,6 +905,7 @@ loadPlans();
 loadStories();
 loadSettings();
 loadCheckins();
+islandLoadMembers();
 
 server.listen(PORT, function () {
   console.log("[600days] 服务已启动：http://127.0.0.1:" + PORT + (SERVE_STATIC ? "（含静态页面，本地预览用）" : ""));

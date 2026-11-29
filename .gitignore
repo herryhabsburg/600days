@@ -38,3 +38,4 @@ data/checkins.json
 .env
 *.pem
 *.key
+data/island-members.json
