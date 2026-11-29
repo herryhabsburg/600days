@@ -449,6 +449,42 @@ function handleSettingsPost(req, res) {
   });
 }
 
+/* ------------------------------- 媒体排序 -------------------------------- */
+
+function handleMediaOrder(req, res) {
+  readBody(req, 64 * 1024, function (error, body) {
+    if (error) return sendJson(res, 413, { ok: false, error: "body too large" });
+
+    let payload;
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch (parseError) {
+      return sendJson(res, 400, { ok: false, error: "bad json" });
+    }
+
+    const key = payload.kind === "video" ? "videos" : "photos";
+    const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : null;
+    if (!ids) return sendJson(res, 400, { ok: false, error: "missing ids" });
+
+    const data = loadUploads();
+    const remaining = new Map();
+    data[key].forEach(function (item) { remaining.set(item.id, item); });
+
+    const ordered = [];
+    ids.forEach(function (id) {
+      const item = remaining.get(id);
+      if (!item) return;
+      ordered.push(item);
+      remaining.delete(id);
+    });
+    remaining.forEach(function (item) { ordered.push(item); });
+
+    data[key] = ordered;
+    saveUploads(data);
+    sendJson(res, 200, { ok: true, photos: data.photos, videos: data.videos });
+  });
+}
+
 /* -------------------------------- 我们的日常 ------------------------------ */
 
 function checkinRecord(record) {
@@ -570,6 +606,11 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/upload" && req.method === "POST") {
       return handleUpload(req, res);
+    }
+
+    if (url.pathname === "/api/media/order" && req.method === "POST") {
+      if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      return handleMediaOrder(req, res);
     }
 
     if (url.pathname === "/api/stories") {

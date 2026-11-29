@@ -672,12 +672,13 @@
   }
 
   function photoTile(item, isNew) {
-    return '<div class="gallery-cell">' +
+    return '<div class="gallery-cell" data-media-id="' + esc(item.id) + '" data-kind="photo">' +
       '<button class="gallery-tile' + (isNew ? " is-new" : "") +
       '" type="button" data-id="' + esc(item.id) +
       '" aria-label="查看照片：' + esc(item.caption || "照片") + '">' +
       '<img src="' + esc(item.src) + '" alt="' + esc(item.caption || "") +
       '" loading="lazy" decoding="async"></button>' +
+      '<button class="tile-move" type="button" aria-label="拖动调整顺序"></button>' +
       '<button class="tile-del" type="button" data-del-id="' + esc(item.id) +
       '" aria-label="删除这张照片">×</button>' +
       '</div>';
@@ -709,6 +710,8 @@
         countEl.textContent = photos.length ? photos.length + " 张照片" : "还没有照片";
       }
     }
+
+    state.renderGallery = render;
 
     function refresh() {
       apiGet("/media").then(function (data) {
@@ -783,12 +786,13 @@
     var uploadBtn = $("[data-action='upload-video']");
 
     function videoCard(item) {
-      return '<div class="video-cell">' +
+      return '<div class="video-cell" data-media-id="' + esc(item.id) + '" data-kind="video">' +
         '<button class="video-card" type="button" data-id="' + esc(item.id) +
         '" aria-label="播放视频：' + esc(item.caption || "视频") + '">' +
         '<video src="' + esc(item.src) + '#t=0.1" muted playsinline preload="metadata"></video>' +
         '<span class="video-play" aria-hidden="true">▶</span>' +
         '<span class="video-name">' + esc(item.caption || "视频") + "</span></button>" +
+        '<button class="tile-move" type="button" aria-label="拖动调整顺序"></button>' +
         '<button class="tile-del" type="button" data-del-id="' + esc(item.id) +
         '" aria-label="删除这段视频">×</button>' +
         '</div>';
@@ -805,6 +809,8 @@
       grid.innerHTML = videos.length ? videos.map(videoCard).join("") : emptyTile();
       if (countEl) countEl.textContent = videos.length ? videos.length + " 段视频" : "";
     }
+
+    state.renderVideos = render;
 
     function refresh() {
       apiGet("/media").then(function (data) {
@@ -1541,6 +1547,102 @@
     loadMonth();
   }
 
+
+  /* ------------------------------ 媒体拖动排序 ------------------------------ */
+
+  var mediaDrag = null;
+
+  function onMediaDragMove(event) {
+    if (!mediaDrag) return;
+    event.preventDefault();
+    var under = document.elementFromPoint(event.clientX, event.clientY);
+    var target = under ? under.closest(".gallery-cell, .video-cell") : null;
+    if (!target || target === mediaDrag.cell || target.parentNode !== mediaDrag.container) return;
+    if (!target.hasAttribute("data-media-id")) return;
+
+    var rect = target.getBoundingClientRect();
+    var isBefore = (event.clientX - rect.left) + (event.clientY - rect.top) <
+      rect.width / 2 + rect.height / 2;
+    if (isBefore) {
+      mediaDrag.container.insertBefore(mediaDrag.cell, target);
+    } else {
+      mediaDrag.container.insertBefore(mediaDrag.cell, target.nextSibling);
+    }
+    mediaDrag.moved = true;
+  }
+
+  async function onMediaDragEnd() {
+    if (!mediaDrag) return;
+    var drag = mediaDrag;
+    mediaDrag = null;
+
+    document.removeEventListener("pointermove", onMediaDragMove);
+    document.removeEventListener("pointerup", onMediaDragEnd);
+    document.removeEventListener("pointercancel", onMediaDragEnd);
+    drag.cell.classList.remove("is-dragging");
+    drag.cell.style.pointerEvents = "";
+    document.body.classList.remove("media-dragging");
+
+    if (!drag.moved) return;
+
+    var wrappers = Array.prototype.filter.call(drag.container.children, function (node) {
+      return node.nodeType === 1 && node.hasAttribute("data-media-id");
+    });
+    var displayIds = wrappers.map(function (node) { return node.getAttribute("data-media-id"); });
+    var storageIds = displayIds.slice().reverse();
+    var kind = drag.kind;
+
+    if (!(await ensureCode("调整顺序要先输暗号。"))) {
+      if (kind === "photo" && state.renderGallery) state.renderGallery();
+      if (kind === "video" && state.renderVideos) state.renderVideos();
+      return;
+    }
+
+    try {
+      var response = await fetch("./api/media/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + getCode() },
+        body: JSON.stringify({ kind: kind, ids: storageIds })
+      });
+      var data = await response.json();
+      if (!response.ok || !data.ok) throw new Error("failed");
+      state.photos = data.photos || state.photos;
+      state.videos = data.videos || state.videos;
+      if (kind === "photo" && state.renderGallery) state.renderGallery();
+      if (kind === "video" && state.renderVideos) state.renderVideos();
+      toast("顺序已保存");
+    } catch (error) {
+      toast("顺序没保存上，请刷新重试", "error");
+      window.location.reload();
+    }
+  }
+
+  function initMediaDragOrder() {
+    document.addEventListener("pointerdown", function (event) {
+      var handle = event.target.closest(".tile-move");
+      if (!handle) return;
+      var cell = handle.closest(".gallery-cell, .video-cell");
+      if (!cell || !cell.hasAttribute("data-media-id")) return;
+
+      event.preventDefault();
+      mediaDrag = {
+        cell: cell,
+        container: cell.parentNode,
+        kind: cell.getAttribute("data-kind") || "photo",
+        moved: false
+      };
+      cell.classList.add("is-dragging");
+      cell.style.pointerEvents = "none";
+      document.body.classList.add("media-dragging");
+
+      document.addEventListener("pointermove", onMediaDragMove, { passive: false });
+      document.addEventListener("pointerup", onMediaDragEnd);
+      document.addEventListener("pointercancel", onMediaDragEnd);
+
+      try { handle.setPointerCapture(event.pointerId); } catch (error) {}
+    });
+  }
+
   /* --------------------------------- 启动 ---------------------------------- */
 
   function init() {
@@ -1558,6 +1660,7 @@
     initHeroPhoto();
     initStories();
     initDaily();
+    initMediaDragOrder();
     initImageFallback();
   }
 

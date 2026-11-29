@@ -1868,3 +1868,35 @@ body.lb-open { overflow: hidden; }
 }
 
 .tile-del:hover { background: #FFFCF8; transform: scale(1.06); }
+
+/* 照片/视频拖动排序 */
+.tile-move {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: rgba(255, 251, 246, .9);
+  background-image: radial-gradient(circle, var(--text-faint) 1px, transparent 1.5px);
+  background-size: 6px 6px;
+  background-position: center;
+  background-repeat: repeat;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 2px 8px rgba(94, 66, 58, .16);
+}
+
+.tile-move:active { cursor: grabbing; }
+
+.gallery-cell.is-dragging,
+.video-cell.is-dragging {
+  z-index: 5;
+  opacity: .5;
+}
+
+body.media-dragging { cursor: grabbing; }
+body.media-dragging .tile-move { cursor: grabbing; }
