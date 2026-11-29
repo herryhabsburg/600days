@@ -84,6 +84,9 @@
   var lights = [];
   var pets = [];
   var particles = [];
+  var shells = [];
+  var fishJumps = [];
+  var ripples = [];
   var worldCanvas = document.createElement("canvas");
   var worldCtx = worldCanvas.getContext("2d");
 
@@ -1016,6 +1019,7 @@
 
   var hintEl = document.getElementById("hint");
   var hintText = document.getElementById("hint-text");
+  var hintKeyEl = hintEl ? hintEl.querySelector(".hint-key") : null;
 
   function nearestBuilding() {
     var best = null;
@@ -1036,15 +1040,150 @@
     state.near = b;
     if (b) {
       hintEl.hidden = false;
+      if (hintKeyEl) hintKeyEl.hidden = false;
       hintText.textContent = "进入 " + b.name;
-    } else {
-      hintEl.hidden = true;
+      return;
     }
+    var pondDist = Math.hypot(player.x - (36.5 * TILE), player.y - (28.5 * TILE));
+    if (pondDist < 74) {
+      hintEl.hidden = false;
+      if (hintKeyEl) hintKeyEl.hidden = true;
+      hintText.textContent = "点一下池塘喂鱼";
+      return;
+    }
+    hintEl.hidden = true;
   }
 
   function openBuilding(b) {
     if (!b || state.panelOpen) return;
     openPanel(b.id);
+  }
+
+  /* ------------------------------ 贝壳 / 池塘 ------------------------------ */
+
+  var SHELL_TILES = [[20, 35], [23, 36], [30, 36]];
+
+  function initShells() {
+    var collected = localGetShells();
+    shells = SHELL_TILES.map(function (tilePos, index) {
+      return {
+        id: index,
+        x: tilePos[0] * TILE + 8,
+        y: tilePos[1] * TILE + 13,
+        collected: collected.indexOf(index) >= 0
+      };
+    });
+  }
+
+  function localGetShells() {
+    try {
+      var raw = localStorage.getItem("island-shells");
+      var value = raw ? JSON.parse(raw) : [];
+      return Array.isArray(value) ? value : [];
+    } catch (error) { return []; }
+  }
+
+  function saveShells() {
+    try {
+      localStorage.setItem("island-shells", JSON.stringify(shells.filter(function (s) { return s.collected; }).map(function (s) { return s.id; })));
+    } catch (error) {}
+  }
+
+  function shellAt(wx, wy) {
+    for (var i = 0; i < shells.length; i++) {
+      var shell = shells[i];
+      if (shell.collected) continue;
+      if (Math.hypot(wx - shell.x, wy - shell.y) < 14) return shell;
+    }
+    return null;
+  }
+
+  function collectShell(shell) {
+    if (!shell || shell.collected) return;
+    shell.collected = true;
+    saveShells();
+    spawnHearts(shell.x, shell.y - 6, 4);
+    var left = shells.filter(function (s) { return !s.collected; }).length;
+    if (left > 0) {
+      showToast("捡到一个贝壳 · 还差 " + left + " 个");
+    } else {
+      showToast("贝壳捡齐了");
+      setTimeout(function () { openPanel("shell"); }, 500);
+    }
+  }
+
+  function drawShells(ox, oy, t) {
+    shells.forEach(function (shell) {
+      if (shell.collected) return;
+      var x = Math.round(shell.x - ox);
+      var y = Math.round(shell.y - oy);
+      if (x < -20 || y < -20 || x > view.w + 20 || y > view.h + 20) return;
+      ctx.fillStyle = "rgba(35,31,34,.18)";
+      ctx.fillRect(x - 4, y + 3, 9, 2);
+      ctx.fillStyle = "#F3E3C8";
+      ctx.fillRect(x - 4, y - 3, 8, 5);
+      ctx.fillStyle = "#E8C6C9";
+      ctx.fillRect(x - 3, y - 2, 3, 2);
+      ctx.fillStyle = "#C98D94";
+      ctx.fillRect(x + 1, y, 2, 1);
+      ctx.fillStyle = "rgba(255,255,255,.8)";
+      ctx.fillRect(x - 3, y - 3, 2, 1);
+      var glint = (Math.sin(t * 3 + shell.id * 2) + 1) / 2;
+      if (glint > 0.7) {
+        ctx.fillStyle = "rgba(255,249,240," + (0.35 + glint * 0.4) + ")";
+        ctx.fillRect(x + 5, y - 8 + Math.round(glint * 2), 2, 2);
+      }
+    });
+  }
+
+  function feedPond(wx, wy) {
+    fishJumps.push({ x: wx, y: wy, t: 0 });
+    ripples.push({ x: wx, y: wy, t: 0 });
+    spawnHearts(wx, wy - 4, 2);
+  }
+
+  function updateExtras(dt) {
+    for (var i = fishJumps.length - 1; i >= 0; i--) {
+      fishJumps[i].t += dt;
+      if (fishJumps[i].t > 1.15) fishJumps.splice(i, 1);
+    }
+    for (var j = ripples.length - 1; j >= 0; j--) {
+      ripples[j].t += dt;
+      if (ripples[j].t > 0.9) ripples.splice(j, 1);
+    }
+  }
+
+  function drawExtras(ox, oy) {
+    // 水花圈
+    ripples.forEach(function (ripple) {
+      var p = ripple.t / 0.9;
+      var r = 3 + p * 11;
+      var cx = ripple.x - ox;
+      var cy = ripple.y - oy - 4;
+      ctx.globalAlpha = Math.max(0, (1 - p) * 0.75);
+      ctx.strokeStyle = "#DCF2EE";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, r * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+    // 跳起来的鱼
+    fishJumps.forEach(function (jump) {
+      var p = jump.t / 1.15;
+      var arc = Math.sin(Math.PI * Math.min(1, p));
+      var x = jump.x - ox + (jump.id ? 0 : 0);
+      var y = jump.y - oy - 4 - arc * 16;
+      ctx.globalAlpha = Math.min(1, (1 - p) * 2.2);
+      ctx.fillStyle = "#E8C6C9";
+      ctx.fillRect(Math.round(x) - 4, Math.round(y) - 1, 8, 3);
+      ctx.fillStyle = "#C98D94";
+      ctx.fillRect(Math.round(x) + 4, Math.round(y) - 2, 2, 2);
+      ctx.fillRect(Math.round(x) + 4, Math.round(y) + 1, 2, 2);
+      ctx.fillStyle = PAL.ink;
+      ctx.fillRect(Math.round(x) - 3, Math.round(y), 1, 1);
+      ctx.globalAlpha = 1;
+    });
   }
 
   /* ------------------------------ 面板 ------------------------------------ */
@@ -2126,6 +2265,75 @@
     load();
   }
 
+  /* ------------------------------ 岛上地图 -------------------------------- */
+
+  function renderMap(body) {
+    var miniW = 300;
+    var miniH = Math.round(miniW * WORLD_H / WORLD_W);
+    var list = buildings.map(function (b) {
+      return '<button class="map-item" type="button" data-loc="' + esc(b.id) + '">' +
+        '<span class="map-name">' + esc(b.name) + "</span>" +
+        '<span class="map-sub">' + esc((C.locations && C.locations[b.id] && C.locations[b.id].sub) || "") + "</span></button>";
+    }).join("");
+
+    body.innerHTML = '<div class="map-wrap">' +
+      '<canvas class="mini-map" id="mini-map" width="' + miniW + '" height="' + miniH + '"></canvas>' +
+      '<p class="map-legend">点地图上的房子，或下面的名字</p>' +
+      '<div class="map-list">' + list + "</div></div>";
+
+    var mini = byId("mini-map");
+    var mc = mini.getContext("2d");
+    mc.imageSmoothingEnabled = false;
+    mc.drawImage(worldCanvas, 0, 0, miniW, miniH);
+
+    // 地点标记
+    buildings.forEach(function (b) {
+      var bx = Math.round((b.x + b.w / 2) * TILE / WORLD_W * miniW);
+      var by = Math.round((b.y + b.h) * TILE / WORLD_H * miniH);
+      mc.fillStyle = "rgba(75,58,58,.55)";
+      mc.fillRect(bx - 3, by - 4, 6, 5);
+      mc.fillStyle = "#FFD98A";
+      mc.fillRect(bx - 2, by - 3, 4, 3);
+    });
+
+    // 玩家位置
+    var px = Math.round(player.x / WORLD_W * miniW);
+    var py = Math.round(player.y / WORLD_H * miniH);
+    mc.fillStyle = "#FFF9F0";
+    mc.fillRect(px - 3, py - 3, 6, 6);
+    mc.fillStyle = "#C98D94";
+    mc.fillRect(px - 2, py - 2, 4, 4);
+
+    function go(b) {
+      if (!b) return;
+      closePanel();
+      moveTo(b.door[0], b.door[1], b.id);
+      showToast("走过去：" + b.name);
+    }
+
+    mini.addEventListener("click", function (event) {
+      var rect = mini.getBoundingClientRect();
+      var wx = (event.clientX - rect.left) / rect.width * WORLD_W;
+      var wy = (event.clientY - rect.top) / rect.height * WORLD_H;
+      var b = hitBuilding(wx, wy);
+      if (b) go(b);
+    });
+
+    Array.prototype.forEach.call(body.querySelectorAll(".map-item"), function (button) {
+      button.addEventListener("click", function () {
+        var id = button.getAttribute("data-loc");
+        var b = buildings.filter(function (item) { return item.id === id; })[0];
+        go(b);
+      });
+    });
+  }
+
+  function renderShell(body) {
+    var count = shells.filter(function (shell) { return shell.collected; }).length;
+    body.innerHTML = '<p class="panel-note">' + esc(C.shellSecret || "") + "</p>" +
+      '<p class="shell-count">贝壳 ' + count + " / 3</p>";
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -2156,6 +2364,15 @@
       panelBody.innerHTML = '<div class="egg-panel"><p class="panel-note">' + esc(C.egg || "") + "</p></div>";
       return;
     }
+    if (id === "map") {
+      panelTitle.textContent = "岛上地图";
+      return renderMap(panelBody);
+    }
+    if (id === "shell") {
+      panelTitle.textContent = "沙滩上的贝壳";
+      return renderShell(panelBody);
+    }
+
     if (id === "sign") return renderHome(panelBody);
     if (id === "lighthouse") return renderLetter(panelBody);
     if (id === "studio") return renderStudio(panelBody);
@@ -2421,8 +2638,12 @@
       if (!pet.moving) {
         pet.timer -= dt;
         if (pet.timer <= 0) {
-          var tx = Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
-          var ty = Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
+          var px = Math.floor(player.x / TILE);
+          var py = Math.floor(player.y / TILE);
+          var nearPlayer = Math.hypot(pet.x - player.x, pet.y - player.y) < 110;
+          var following = nearPlayer && rand() < 0.55;
+          var tx = following ? px + (rand() < 0.5 ? -1 : 1) : Math.round(pet.x / TILE) + Math.floor(rand() * 7) - 3;
+          var ty = following ? py + 1 : Math.round(pet.y / TILE) + Math.floor(rand() * 7) - 3;
           if (walkableTile(tx, ty)) {
             var path = findPath(Math.floor(pet.x / TILE), Math.floor(pet.y / TILE), tx, ty);
             if (path.length) {
@@ -2520,6 +2741,10 @@
       }
     }
 
+    // 贝壳 / 水花 / 跳鱼
+    drawShells(ox, oy, t);
+    drawExtras(ox, oy);
+
     // 实体按 y 排序
     var drawables = [];
     pets.forEach(function (pet) { drawables.push({ y: pet.y, draw: function () { drawPet(pet, ox, oy); } }); });
@@ -2612,14 +2837,25 @@
       wx = q.x; wy = q.y;
     }
 
+    var shell = shellAt(wx, wy);
+    if (shell) {
+      collectShell(shell);
+      return;
+    }
+
+    var tx = Math.floor(wx / TILE);
+    var ty = Math.floor(wy / TILE);
+    if (tileAt(tx, ty) === T.POND) {
+      feedPond(wx, wy);
+      return;
+    }
+
     var b = hitBuilding(wx, wy);
     if (b) {
       interact(b);
       return;
     }
 
-    var tx = Math.floor(wx / TILE);
-    var ty = Math.floor(wy / TILE);
     if (walkableTile(tx, ty)) {
       moveTo(tx, ty, null);
     }
@@ -2669,6 +2905,7 @@
       updatePlayer(dt);
       updatePets(dt);
       updateParticles(dt);
+      updateExtras(dt);
       updateHint();
     }
     updateCameraOnly(dt);
@@ -2683,12 +2920,15 @@
     buildSprites();
     renderWorld();
     initParticles();
+    initShells();
     updateHud();
     initTime();
     initEgg();
     bindPanel();
     bindDialog();
     bindViewer();
+    var mapBtn = byId("btn-map");
+    if (mapBtn) mapBtn.addEventListener("click", function () { openPanel("map"); });
     initInput();
     resize();
     updateCamera(1);
@@ -2697,7 +2937,7 @@
     window.addEventListener("resize", function () { resize(); });
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps };
   }
 
   if (document.readyState === "loading") {
