@@ -2,171 +2,77 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FBF6F0">
   <meta name="robots" content="noindex, nofollow">
-  <!-- 可改：网页标题 -->
-  <title>和你的第 600 天 · 胡宇航 &amp; 张思雅</title>
-  <meta name="description" content="胡宇航与张思雅的 600 天纪念：从 2025 年 4 月 9 日，到今天。">
+  <title>600 天 · 像素纪念岛 | 胡宇航 &amp; 张思雅</title>
+  <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
+  <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <script>document.documentElement.className += " js";</script>
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./pixel.css?v=5">
 </head>
-<body data-page="home">
-  <header class="site-nav">
-    <a class="nav-brand" href="./index.html">600<span>天</span></a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="打开菜单">
-      <span></span><span></span><span></span>
-    </button>
-    <nav class="nav-menu" id="nav-menu" aria-label="页面导航">
-      <a class="nav-link is-active" href="./index.html">首页</a>
-      <a class="nav-link" href="./story.html">我们的故事</a>
-      <a class="nav-link" href="./gallery.html">照片墙</a>
-      <a class="nav-link" href="./videos.html">视频角</a>
-      <a class="nav-link" href="./daily.html">我们的日常</a>
-      <a class="nav-link" href="./future.html">未来清单</a>
-      <a class="nav-link" href="./letter.html">想对你说</a>
-    </nav>
-  </header>
+<body>
+  <div id="island-stage">
+    <canvas id="game" width="480" height="270" aria-label="像素纪念小岛"></canvas>
 
-  <main>
-    <!-- ==================== 首屏 ==================== -->
-    <section class="hero" id="top">
-      <div class="orbs" aria-hidden="true">
-        <span class="orb orb-1"></span>
-        <span class="orb orb-2"></span>
-        <span class="orb orb-3"></span>
+    <div class="island-hud">
+      <button class="hud-logo" id="hud-logo" type="button" aria-label="600 天">
+        <span class="hud-logo-title">600<em>天</em></span>
+        <span class="hud-day" id="hud-day">第 599 天</span>
+      </button>
+      <div class="hud-actions">
+        <button class="pixel-btn" id="btn-map" type="button">地图</button>
+        <button class="pixel-btn" id="btn-time" type="button">夜晚</button>
+        <button class="pixel-btn" id="btn-help" type="button">怎么玩</button>
       </div>
+    </div>
 
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <!-- 可改：首屏日期区间 -->
-          <p class="hero-eyebrow">2025.04.09 — 2026.11.30</p>
-          <!-- 可改：首屏大标题（数字由 main.js 按起始日实时更新，不用改） -->
-          <h1 class="hero-title" id="hero-title">和你的第 <span class="hero-title-day" id="hero-day">600</span> 天</h1>
-          <!-- 可改：首屏副标题 -->
-          <p class="hero-sub">从 2025 年 4 月 9 日，到现在。</p>
-          <!-- 可改：我们俩的一句话（没有就删掉这一行 p） -->
-          <p class="hero-note">你是我计划里唯一没变过的事。</p>
-        </div>
+    <div class="island-hint" id="hint" hidden>
+      <span class="hint-key">E</span>
+      <span class="hint-text" id="hint-text">进屋</span>
+    </div>
 
-        <!-- 可改：首屏主图（默认是占位图；网页上点「更换照片」可以直接换成你们的照片） -->
-        <figure class="hero-photo media" id="hero-photo" data-file="photo-01.jpg">
-          <picture id="hero-photo-default">
-            <source type="image/webp" srcset="./images/photo-01.webp">
-            <img src="./images/photo-01.jpg" alt="替换：photo-01.jpg，放你们的第一张合照" width="1000" height="750" loading="lazy" decoding="async">
-          </picture>
-          <img id="hero-photo-custom" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="我们的照片" hidden>
-          <div class="hero-photo-actions">
-            <button type="button" data-action="change-hero">更换照片</button>
-            <button type="button" data-action="reset-hero" hidden>恢复默认</button>
-          </div>
-        </figure>
-      </div>
-
-      <!-- 可改：下滑提示 -->
-      <a class="scroll-hint" href="#counter">
-        <span>往下看</span>
-        <span class="scroll-arrow" aria-hidden="true">↓</span>
-      </a>
-    </section>
-
-    <!-- ==================== 天数计数器 ==================== -->
-    <!-- 可改：天数说明 -->
-    <section class="counter" id="counter" aria-labelledby="counter-label">
-      <p class="counter-label" id="counter-label">今天，是在一起的第</p>
-      <p class="counter-number"><span id="day-count">600</span><span class="counter-unit">天</span></p>
-      <p class="counter-note">从 2025 年 4 月 9 日算起</p>
-    </section>
-
-    <!-- ==================== 入口卡片 ==================== -->
-    <section class="home-nav" aria-labelledby="home-nav-title">
-      <header class="section-head reveal">
-        <p class="section-eyebrow">往下走</p>
-        <h2 class="section-title" id="home-nav-title">还有几页，慢慢看</h2>
-        <p class="section-sub">每个板块一页。</p>
-      </header>
-      <!-- 可改：板块入口卡片 -->
-      <div class="nav-cards">
-        <a class="nav-card reveal" href="./story.html">
-          <span class="nav-card-num">01</span>
-          <h3 class="nav-card-title">我们的故事</h3>
-          <p class="nav-card-desc">从第一天，到第 600 天。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="nav-card reveal" href="./gallery.html">
-          <span class="nav-card-num">02</span>
-          <h3 class="nav-card-title">照片墙</h3>
-          <p class="nav-card-desc">点开看大图，也可以直接加照片。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="nav-card reveal" href="./videos.html">
-          <span class="nav-card-num">03</span>
-          <h3 class="nav-card-title">视频角</h3>
-          <p class="nav-card-desc">会动的那些瞬间。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="nav-card reveal" href="./daily.html">
-          <span class="nav-card-num">04</span>
-          <h3 class="nav-card-title">我们的日常</h3>
-          <p class="nav-card-desc">每天的心情，都记在这里。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="nav-card reveal" href="./future.html">
-          <span class="nav-card-num">05</span>
-          <h3 class="nav-card-title">未来清单</h3>
-          <p class="nav-card-desc">想和你一起做的事，一件件打勾。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-        <a class="nav-card reveal" href="./letter.html">
-          <span class="nav-card-num">06</span>
-          <h3 class="nav-card-title">想对你说</h3>
-          <p class="nav-card-desc">有几句话，写在这封信里。</p>
-          <span class="nav-card-arrow" aria-hidden="true">→</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- ==================== 小数字 ==================== -->
-    <section class="stats" aria-label="一些数字">
-      <ul class="stats-list reveal">
-        <li class="stat">
-          <p class="stat-value"><span id="stat-days">600</span><span class="stat-unit">天</span></p>
-          <p class="stat-label">在一起</p>
-        </li>
-        <li class="stat">
-          <p class="stat-value"><span class="stat-approx">约</span><span id="stat-hours">14400</span><span class="stat-unit">小时</span></p>
-          <p class="stat-label">一起度过</p>
-        </li>
-        <li class="stat">
-          <p class="stat-value"><span class="stat-approx">约</span><span id="stat-meals">1200</span><span class="stat-unit">顿饭</span></p>
-          <p class="stat-label">按一天两顿估</p>
-        </li>
-      </ul>
-    </section>
-
-    <!-- ==================== 结尾 ==================== -->
-    <!-- 可改：结尾 -->
-    <section class="ending">
-      <h2 class="ending-line">以后还有很多个 600 天</h2>
-      <p class="ending-sub">下一个 600 天，也从今天开始。</p>
-      <a class="btn" href="./letter.html">去读那封信</a>
-    </section>
-  </main>
-
-  <!-- 可改：页脚名字与日期 -->
-  <footer class="site-footer">
-    <p>胡宇航 &amp; 张思雅</p>
-    <p>2025.04.09 — 以后</p>
-  </footer>
-
-  <!-- 可改：彩蛋文字（连续点首屏大标题 5 次浮出） -->
-  <div class="egg" id="egg" aria-hidden="true">
-    <button class="egg-close" type="button" aria-label="关闭这段话">×</button>
-    <p class="egg-label">只给你看的一段话</p>
-    <p class="egg-text">其实第一次见你那天，我就想过以后。只是那时候没敢说。</p>
+    <div class="island-foot">胡宇航 &amp; 张思雅 · 2025.04.09 — 以后</div>
   </div>
 
-  <script src="./main.js?v=8" defer></script>
+  <div class="panel-layer" id="panel-layer" hidden>
+    <div class="pixel-panel" id="pixel-panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+      <div class="panel-bar">
+        <span class="panel-title" id="panel-title">标题</span>
+        <button class="panel-close" id="panel-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="panel-body" id="panel-body"></div>
+    </div>
+  </div>
+
+  <div class="island-toast" id="island-toast" hidden></div>
+
+  <div class="viewer" id="viewer" hidden>
+    <button class="viewer-close" id="viewer-close" type="button" aria-label="关闭">×</button>
+    <button class="viewer-prev" id="viewer-prev" type="button" aria-label="上一张">◀</button>
+    <button class="viewer-next" id="viewer-next" type="button" aria-label="下一张">▶</button>
+    <div class="viewer-stage" id="viewer-stage"></div>
+    <p class="viewer-caption" id="viewer-caption"></p>
+  </div>
+
+  <div class="dialog-layer" id="dialog-layer" hidden>
+    <div class="pixel-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <p class="dialog-title" id="dialog-title">对个暗号</p>
+      <p class="dialog-desc" id="dialog-desc"></p>
+      <input class="dialog-input" id="dialog-input" type="password" autocomplete="off" aria-label="输入">
+      <p class="dialog-error" id="dialog-error"></p>
+      <div class="dialog-actions">
+        <button class="pixel-btn" id="dialog-cancel" type="button">取消</button>
+        <button class="pixel-btn" id="dialog-ok" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
+  </noscript>
+
+  <script src="./content.js?v=5"></script>
+  <script src="./pixel.js?v=5" defer></script>
 </body>
 </html>
