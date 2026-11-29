@@ -1110,7 +1110,7 @@
     }
   }
 
-  async function sendGiftItem(remote) {
+  async function sendGiftItem(remote, itemId) {
     if (!remote) return;
     var profile = activeProfile();
     if (!profile) return;
@@ -1120,12 +1120,12 @@
       var response = await fetch("./api/island/gift-item", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ character: profile.id, to: remote.id })
+        body: JSON.stringify({ character: profile.id, to: remote.id, item: itemId || "" })
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
         if (data && data.error === "not_friends") showToast("要先加好友，等对方同意之后才能送礼物");
-        else if (data && data.error === "no_item") showToast("储物袋里没有能送的东西，先去海上钓鱼或捡海星");
+        else if (data && data.error === "no_item") showToast("储物袋里没有这个礼物了");
         else showToast("礼物没送出去，再试一次", true);
         return;
       }
@@ -1139,30 +1139,35 @@
     }
   }
 
-  async function sendGift(remote) {
+  async function sendGift(remote, amount) {
     if (!remote) return;
     var profile = activeProfile();
     if (!profile) return;
+    var coins = Math.floor(Number(amount));
+    if (!Number.isFinite(coins) || coins < 1) coins = 5;
+    if (coins > 9999) coins = 9999;
     hideEmoteMenu();
     if (!(await apiCheck())) { showToast("本地预览不能送礼", true); return; }
     try {
       var response = await fetch("./api/island/gift", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ character: profile.id, to: remote.id })
+        body: JSON.stringify({ character: profile.id, to: remote.id, amount: coins })
       });
       var data = await response.json().catch(function () { return null; });
       if (!response.ok || !data || !data.ok) {
         if (data && data.error === "not_friends") showToast("要先加好友，等对方同意之后才能送钱");
-        else if (data && data.error === "no_coins") showToast("贝壳币不够，先去商店卖点东西");
+        else if (data && data.error === "no_coins") showToast("贝壳币不够，你现在有 " + Number(data.coins || 0) + " 枚");
         else showToast("钱没送出去，再试一次", true);
         return;
       }
       playerData = data.player || playerData;
-      spawnHearts(remote.x, remote.y - 18, 5);
-      showToast("送给 " + remote.name + " " + data.amount + " 枚贝壳币（好感 +6）");
+      var px = remote.x == null ? player.x : remote.x;
+      var py = remote.y == null ? player.y : remote.y;
+      spawnHearts(px, py - 18, 5);
+      showToast("转给 " + remote.name + " " + data.amount + " 枚贝壳币（好感 +6）");
     } catch (error) {
-      showToast("礼物没送出去，再试一次", true);
+      showToast("钱没送出去，再试一次", true);
     }
   }
 
@@ -4734,15 +4739,30 @@
     return "已下线";
   }
 
+  var profileDmTimer = null;
+
+  function clearProfileDmPoll() {
+    if (profileDmTimer) {
+      clearInterval(profileDmTimer);
+      profileDmTimer = null;
+    }
+  }
+
   async function renderProfile(body) {
+    clearProfileDmPoll();
     var self = activeProfile();
     var targetId = selectedProfileId || (self ? self.id : null);
     if (!self || !targetId) return;
     body.innerHTML = '<p class="panel-note">正在翻档案…</p>';
     var data = null;
+    var selfPlayer = null;
     if (await apiCheck()) {
       try {
         data = await apiGet("/island/profile?character=" + encodeURIComponent(targetId) + "&viewer=" + encodeURIComponent(self.id));
+      } catch (error) {}
+      try {
+        var own = await apiGet("/island/player?character=" + encodeURIComponent(self.id));
+        selfPlayer = own.player || null;
       } catch (error) {}
     }
     if (!state.panelOpen || selectedProfileId !== targetId) return;
@@ -4778,6 +4798,13 @@
         '<span class="bag-name">' + esc(item.name) + "</span><span class=\"bag-count\">×" + item.count + "</span></div>";
     }).join("") + "</div>" : '<p class="profile-empty">储物袋是空的。</p>';
 
+    var myBag = (selfPlayer && selfPlayer.bag) ? selfPlayer.bag : [];
+    var giftChoices = myBag.filter(function (item) { return item.count > 0; });
+    var giftPicker = '<div class="profile-gift-picker" id="profile-gift-picker" hidden>' +
+      (giftChoices.length ? giftChoices.map(function (item) {
+        return '<button class="pixel-btn small" type="button" data-gift-id="' + esc(item.id) + '">' + esc(item.name) + " ×" + item.count + "</button>";
+      }).join("") : '<p class="profile-empty">储物袋里没有能送的东西。</p>') + "</div>";
+
     var actions = "";
     if (!isSelf) {
       if (friend) {
@@ -4786,11 +4813,15 @@
           '<button class="pixel-btn small" type="button" data-profile-action="heart">比心</button>' +
           '<button class="pixel-btn small" type="button" data-profile-action="flower">送花</button>' +
           '<button class="pixel-btn small" type="button" data-profile-action="hug">抱抱</button>' +
-          '<button class="pixel-btn small" type="button" data-profile-action="money">送钱</button>' +
+          '<span class="profile-money-wrap">' +
+            '<input class="profile-money-input" id="profile-money-amount" type="number" min="1" max="9999" value="5" inputmode="numeric" aria-label="送钱数量">' +
+            '<button class="pixel-btn small" type="button" data-profile-action="money">送钱</button>' +
+          "</span>" +
           '<button class="pixel-btn small" type="button" data-profile-action="giftitem">送礼物</button>' +
-          "</div>" + (!online ? '<p class="profile-empty">TA 现在不在岛上，互动要等上线。</p>' : "");
+          "</div>" + giftPicker +
+          (!online ? '<p class="profile-empty">TA 现在不在岛上，互动要等上线。</p>' : "");
       } else {
-        actions = '<p class="profile-empty">成为好友后才能互动、送钱和送礼物。</p>' +
+        actions = '<p class="profile-empty">成为好友后才能互动、送钱、送礼物和私信。</p>' +
           '<div class="profile-actions"><button class="pixel-btn small" type="button" data-profile-action="friend">加好友</button></div>';
       }
     }
@@ -4799,6 +4830,13 @@
       : relation
         ? (friend ? "你们是好友 · 好感 " + Math.round(relation.favor) : "还不是好友 · 互动需要对方同意好友申请")
         : "";
+
+    var dmSection = (!isSelf && friend)
+      ? '<div class="profile-section"><p class="profile-section-title">私信</p>' +
+        '<div class="dm-log profile-dm-log" id="profile-dm-log"></div>' +
+        '<form class="dm-form" id="profile-dm-form"><input id="profile-dm-input" type="text" maxlength="140" placeholder="给 ' + esc(member.name) + ' 说点什么…" autocomplete="off">' +
+        '<button class="pixel-btn small" type="submit">发送</button></form></div>'
+      : "";
 
     body.innerHTML = '<div class="profile-wrap">' +
       '<div class="profile-head"><canvas class="profile-avatar" id="profile-avatar" width="54" height="72"></canvas>' +
@@ -4809,29 +4847,35 @@
       (relationLine ? '<p class="profile-relation">' + esc(relationLine) + "</p>" : "") +
       '<div class="profile-section"><p class="profile-section-title">和每只小狗的关系</p>' + petRows + "</div>" +
       '<div class="profile-section"><p class="profile-section-title">好友（' + friends.length + "）</p>" + friendRows + "</div>" +
+      dmSection +
       '<div class="profile-section"><p class="profile-section-title">钱和储物袋</p>' +
       '<p class="profile-coins">贝壳币 ' + Math.round(player.coins || 0) + "</p>" + bagGrid + "</div>" +
       "</div>";
 
     paintAvatarCanvas(byId("profile-avatar"), member.gender, member.lookId);
 
+    var target = remote || { id: member.id, name: member.name };
+
     Array.prototype.forEach.call(body.querySelectorAll("[data-profile-action]"), function (button) {
       button.addEventListener("click", function () {
         var action = button.getAttribute("data-profile-action");
-        var target = remote || { id: member.id, name: member.name };
         if (action === "friend") {
           addFriend(target);
           setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
           return;
         }
         if (action === "money") {
-          sendGift(target);
+          var input = byId("profile-money-amount");
+          var amount = Math.floor(Number(input && input.value));
+          if (!Number.isFinite(amount) || amount < 1) { showToast("送钱数量至少 1 枚"); return; }
+          if (amount > 9999) { showToast("一次最多送 9999 枚"); return; }
+          sendGift(target, amount);
           setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
           return;
         }
         if (action === "giftitem") {
-          sendGiftItem(target);
-          setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
+          var picker = byId("profile-gift-picker");
+          if (picker) picker.hidden = !picker.hidden;
           return;
         }
         if (!remote) { showToast("对方不在岛上"); return; }
@@ -4841,6 +4885,52 @@
         sendEmote(action);
       });
     });
+
+    Array.prototype.forEach.call(body.querySelectorAll("[data-gift-id]"), function (button) {
+      button.addEventListener("click", function () {
+        sendGiftItem(target, button.getAttribute("data-gift-id"));
+        setTimeout(function () { if (state.panelOpen) renderProfile(body); }, 1400);
+      });
+    });
+
+    if (!isSelf && friend) {
+      async function loadProfileDm() {
+        if (!state.panelOpen) return;
+        try {
+          var dm = await apiGet("/island/dm?character=" + encodeURIComponent(self.id) + "&friend=" + encodeURIComponent(member.id));
+          var log = byId("profile-dm-log");
+          if (log) paintDmMessages(log, dm.messages || [], self.id);
+        } catch (error) {}
+      }
+      await loadProfileDm();
+      var dmForm = byId("profile-dm-form");
+      if (dmForm) {
+        dmForm.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          var dmInput = byId("profile-dm-input");
+          var text = String(dmInput.value || "").trim().slice(0, 140);
+          if (!text) return;
+          dmInput.value = "";
+          try {
+            var response = await fetch("./api/island/dm", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ character: self.id, to: member.id, text: text })
+            });
+            var result = await response.json().catch(function () { return null; });
+            if (!response.ok || !result || !result.ok) throw new Error("fail");
+            await loadProfileDm();
+          } catch (error) {
+            dmInput.value = text;
+            showToast("私信没发出去，再试一次", true);
+          }
+        });
+      }
+      profileDmTimer = setInterval(function () {
+        if (!state.panelOpen || selectedProfileId !== targetId) { clearProfileDmPoll(); return; }
+        loadProfileDm();
+      }, 2500);
+    }
   }
 
   /* ------------------------------ 面板外壳 -------------------------------- */
@@ -4855,6 +4945,7 @@
   function openPanel(id) {
     if (!layer) return;
     clearSocialPoll();
+    clearProfileDmPoll();
     hideEmoteMenu();
     hidePondMenu();
     state.panelOpen = true;
@@ -4928,6 +5019,7 @@
 
   function closePanel() {
     if (!layer || layer.hidden) return;
+    clearProfileDmPoll();
     clearSocialPoll();
     state.panelOpen = false;
     panelToken++;

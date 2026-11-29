@@ -1723,11 +1723,16 @@ function handleIslandGiftItem(req, res) {
     if (!islandPair(character, target).friends) return sendJson(res, 403, { ok: false, error: "not_friends" });
     const sender = islandPlayer(character);
     const receiver = islandPlayer(target);
+    const requested = islandSafeId(body.item);
     let giftId = null;
-    Object.keys(sender.bag).forEach(function (id) {
-      const item = ISLAND_ITEMS[id];
-      if (!giftId && item && !item.food && sender.bag[id] > 0) giftId = id;
-    });
+    if (requested) {
+      if (ISLAND_ITEMS[requested] && Number(sender.bag[requested] || 0) > 0) giftId = requested;
+    } else {
+      Object.keys(sender.bag).forEach(function (id) {
+        const item = ISLAND_ITEMS[id];
+        if (!giftId && item && !item.food && sender.bag[id] > 0) giftId = id;
+      });
+    }
     if (!giftId) return sendJson(res, 400, { ok: false, error: "no_item" });
     sender.bag[giftId] -= 1;
     if (sender.bag[giftId] <= 0) delete sender.bag[giftId];
@@ -1756,15 +1761,18 @@ function handleIslandGift(req, res) {
     const sender = islandPlayer(character);
     const receiver = islandPlayer(target);
     if (!islandPair(character, target).friends) return sendJson(res, 403, { ok: false, error: "not_friends" });
-    if (sender.coins < ISLAND_GIFT_COINS) return sendJson(res, 400, { ok: false, error: "no_coins" });
-    sender.coins -= ISLAND_GIFT_COINS;
-    receiver.coins += ISLAND_GIFT_COINS;
+    let amount = Math.floor(Number(body.amount));
+    if (!Number.isFinite(amount) || amount < 1) amount = ISLAND_GIFT_COINS;
+    amount = Math.min(amount, 9999);
+    if (sender.coins < amount) return sendJson(res, 400, { ok: false, error: "no_coins", coins: sender.coins, amount: amount });
+    sender.coins -= amount;
+    receiver.coins += amount;
     islandFavorAdd(character, target, 6);
     islandSavePlayersSoon();
-    islandChatPush("system", "", islandNameOf(character) + " 送给 " + islandNameOf(target) + " " + ISLAND_GIFT_COINS + " 枚贝壳币");
+    islandChatPush("system", "", islandNameOf(character) + " 送给 " + islandNameOf(target) + " " + amount + " 枚贝壳币");
     return sendJson(res, 200, {
       ok: true,
-      amount: ISLAND_GIFT_COINS,
+      amount: amount,
       favor: islandPair(character, target).favor,
       player: islandPlayerPayload(character)
     });

@@ -2844,3 +2844,42 @@ button { font-family: inherit; }
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* v19 · 大档案里送钱 / 选礼物 / 私信 */
+.profile-money-wrap { display: inline-flex; align-items: center; gap: 5px; }
+
+.profile-money-input {
+  width: 64px;
+  padding: 4px 5px;
+  border: 2px solid var(--ink);
+  background: #FFFDF8;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  text-align: center;
+}
+
+.profile-gift-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 12px;
+  padding: 8px;
+  border: 2px dashed rgba(75, 58, 58, .3);
+  background: var(--cream);
+}
+
+.profile-dm-log {
+  min-height: 92px;
+  max-height: 220px;
+  margin-bottom: 7px;
+}
+
+.profile-dm-log:empty::before {
+  content: "还没有私信，说点什么吧。";
+  display: block;
+  padding: 10px 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+}
