@@ -9,7 +9,7 @@
   <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
   <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <link rel="stylesheet" href="./pixel.css?v=22">
+  <link rel="stylesheet" href="./pixel.css?v=23">
 </head>
 <body>
   <div id="island-stage">
@@ -38,6 +38,7 @@
       <span class="hint-text" id="hint-text">进屋</span>
     </div>
 
+    <button class="weather-admin" id="btn-weather-admin" type="button">天气</button>
     <button class="return-dock" id="btn-return-dock" type="button">回码头</button>
 
     <button class="dock-action" id="dock-action" type="button" hidden>出海</button>
@@ -103,6 +104,25 @@
       <button class="emote-btn emote-social" type="button" data-social="gift">送钱</button>
       <button class="emote-btn emote-social" type="button" data-social="giftitem">送礼物</button>
       <button class="emote-close" type="button" id="emote-close" aria-label="关闭">×</button>
+    </div>
+  </div>
+
+  <div class="weather-layer" id="weather-layer" hidden>
+    <div class="weather-card">
+      <p class="weather-kicker">管理天气</p>
+      <h2 class="weather-title">想让岛上是什么天气？</h2>
+      <p class="weather-text">输入管理密码后选一个，全岛立刻生效。</p>
+      <input class="weather-code" id="weather-code" type="password" placeholder="管理密码（600days）" autocomplete="off" />
+      <div class="weather-grid" id="weather-grid">
+        <button class="weather-option" type="button" data-weather="sunny">晴朗<span>心情好，走得快</span></button>
+        <button class="weather-option" type="button" data-weather="cloudy">多云<span>普普通通</span></button>
+        <button class="weather-option" type="button" data-weather="rain">下雨<span>鱼儿活跃</span></button>
+        <button class="weather-option" type="button" data-weather="storm">暴雨<span>不能出海钓鱼</span></button>
+        <button class="weather-option" type="button" data-weather="snow">下雪<span>海面结冰</span></button>
+        <button class="weather-option" type="button" data-weather="hot">炎热<span>走得慢</span></button>
+      </div>
+      <p class="weather-error" id="weather-error"></p>
+      <button class="weather-close" id="weather-close" type="button">取消</button>
     </div>
   </div>
 
@@ -197,7 +217,7 @@
     <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
   </noscript>
 
-  <script src="./content.js?v=27"></script>
-  <script src="./pixel.js?v=22" defer></script>
+  <script src="./content.js?v=28"></script>
+  <script src="./pixel.js?v=23" defer></script>
 </body>
 </html>

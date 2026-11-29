@@ -4151,6 +4151,66 @@
     blessingNoticeLoading = false;
   }
 
+  /* ------------------------------ 管理员天气 ------------------------------ */
+
+  var weatherAdminOpen = false;
+
+  function updateWeatherAdminVisibility() {
+    var button = byId("btn-weather-admin");
+    if (!button) return;
+    button.hidden = state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
+  }
+
+  function openWeatherAdmin() {
+    var layer = byId("weather-layer");
+    if (!layer) return;
+    weatherAdminOpen = true;
+    var error = byId("weather-error");
+    var input = byId("weather-code");
+    if (error) error.textContent = "";
+    if (input) input.value = "";
+    var grid = byId("weather-grid");
+    if (grid) {
+      Array.prototype.forEach.call(grid.querySelectorAll("[data-weather]"), function (button) {
+        button.classList.toggle("is-active", button.getAttribute("data-weather") === stateWeather.type);
+      });
+    }
+    layer.hidden = false;
+    if (input) setTimeout(function () { input.focus(); }, 60);
+  }
+
+  function closeWeatherAdmin() {
+    var layer = byId("weather-layer");
+    if (layer) layer.hidden = true;
+    weatherAdminOpen = false;
+  }
+
+  function weatherAdminError(text) {
+    var error = byId("weather-error");
+    if (error) error.textContent = text || "";
+  }
+
+  async function setAdminWeather(type) {
+    var input = byId("weather-code");
+    var code = input ? input.value.trim() : "";
+    if (!code) { weatherAdminError("先输入管理密码"); return; }
+    weatherAdminError("");
+    try {
+      var response = await fetch("./api/island/weather", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + code },
+        body: JSON.stringify({ type: type })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (response.status === 401) { weatherAdminError("管理密码不对"); return; }
+      if (!response.ok || !data || !data.ok) { weatherAdminError("天气没切成，再试一次"); return; }
+      closeWeatherAdmin();
+      applyWeather(data.weather);
+    } catch (error) {
+      weatherAdminError("天气没切成，再试一次");
+    }
+  }
+
   /* ------------------------------ 天气 / 回码头 ---------------------------- */
 
   function updateWeatherChip() {
@@ -5215,7 +5275,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen || interaction || wheelOpen || gateOpen) return;
+    if (state.panelOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -5817,7 +5877,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen) return;
+    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -5913,7 +5973,7 @@
     window.addEventListener("keydown", function (event) {
       var key = event.key;
       if (key === "Control") ctrlDown = true;
-      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen) return;
+      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -5954,6 +6014,7 @@
     updateBoatActions();
     updatePondAction();
     updateReturnDock();
+    updateWeatherAdminVisibility();
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
@@ -6040,6 +6101,20 @@
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
     var returnButton = byId("btn-return-dock");
     if (returnButton) returnButton.addEventListener("click", function () { returnToDock(false); });
+    var weatherAdminButton = byId("btn-weather-admin");
+    if (weatherAdminButton) weatherAdminButton.addEventListener("click", openWeatherAdmin);
+    var weatherLayer = byId("weather-layer");
+    if (weatherLayer) weatherLayer.addEventListener("click", function (event) {
+      if (event.target === weatherLayer) closeWeatherAdmin();
+    });
+    var weatherClose = byId("weather-close");
+    if (weatherClose) weatherClose.addEventListener("click", closeWeatherAdmin);
+    var weatherGrid = byId("weather-grid");
+    if (weatherGrid) {
+      Array.prototype.forEach.call(weatherGrid.querySelectorAll("[data-weather]"), function (button) {
+        button.addEventListener("click", function () { setAdminWeather(button.getAttribute("data-weather")); });
+      });
+    }
     var pondButton = byId("btn-pond");
     if (pondButton) pondButton.addEventListener("click", function () { gather("pond"); });
     var pondFish = byId("pond-fish");
@@ -6062,7 +6137,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {
