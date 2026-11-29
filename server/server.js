@@ -1397,7 +1397,7 @@ function handleIslandCoinsPost(req, res) {
 
 /* ------------------------------ 照片 / 视频馆门票 ------------------------- */
 
-const ISLAND_MEDIA_PRICE = 30;
+const ISLAND_MEDIA_PRICE = 52;
 const ISLAND_MEDIA_PLACES = ["studio", "cinema"];
 
 function handleIslandMediaAccess(req, res) {

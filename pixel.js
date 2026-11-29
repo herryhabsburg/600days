@@ -5766,7 +5766,7 @@
   var gateOpen = false;
 
   function gateConfig() {
-    return (C.mediaGate || { price: 30, text: "", codeBtn: "用管理密码进", coinsBtn: "花 30 贝壳币观看一次", cancel: "先不进去" });
+    return (C.mediaGate || { price: 52, text: "", codeBtn: "用管理密码进", coinsBtn: "花 52 贝壳币观看一次", cancel: "先不进去" });
   }
 
   function mediaPlaceName(building) {
@@ -5792,9 +5792,9 @@
     var error = byId("gate-error");
     if (kicker) kicker.textContent = mediaPlaceName(building);
     if (title) title.textContent = "要进去看看吗？";
-    if (text) text.textContent = config.text || "用管理密码直接进，或者花 30 枚贝壳币进去观看一次。";
+    if (text) text.textContent = config.text || "用管理密码直接进，或者花 52 枚贝壳币进去观看一次。";
     if (codeBtn) codeBtn.textContent = config.codeBtn || "用管理密码进";
-    if (coinsBtn) coinsBtn.textContent = (config.coinsBtn || "花 30 贝壳币观看一次").replace("30", String(config.price || 30));
+    if (coinsBtn) coinsBtn.textContent = (config.coinsBtn || "花 52 贝壳币观看一次").replace("52", String(config.price || 52));
     if (cancel) cancel.textContent = config.cancel || "先不进去";
     if (row) row.hidden = true;
     if (input) { input.value = ""; input.type = "password"; }
@@ -5810,8 +5810,8 @@
     var config = gateConfig();
     var coins = playerData ? Number(playerData.coins || 0) : null;
     el.textContent = coins == null
-      ? "门票 " + (config.price || 30) + " 枚贝壳币"
-      : "你现在有 " + coins + " 枚贝壳币，门票 " + (config.price || 30) + " 枚";
+      ? "门票 " + (config.price || 52) + " 枚贝壳币"
+      : "你现在有 " + coins + " 枚贝壳币，门票 " + (config.price || 52) + " 枚";
   }
 
   function closeMediaGate() {
