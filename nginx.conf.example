@@ -1,0 +1,166 @@
+# ===========================================================================
+# 600 天纪念站 · Nginx 站点配置示例
+# ---------------------------------------------------------------------------
+# 用法（三件事）：
+#   1. sudo cp nginx.conf.example /etc/nginx/conf.d/600days.conf
+#   2. sudo vi /etc/nginx/conf.d/600days.conf
+#      只改两处：server_name（你的域名）、root（服务器上的站点目录）
+#   3. sudo nginx -t && sudo systemctl reload nginx
+#
+# 默认只启用 80 端口：没配 HTTPS 证书也能通过 nginx -t、能正常访问。
+# 443/HTTPS 段在文件末尾，整段被注释；拿到证书后按那里的说明取消注释。
+# 完整步骤见 README.md 的「Nginx 配置」「HTTPS 证书」两节。
+# ===========================================================================
+
+server {
+    listen 80;
+    # 如需 IPv6，再加一行：listen [::]:80;
+    # （阿里云 ECS 多数默认只有 IPv4，系统不支持 IPv6 时加这行会导致 nginx 启动失败）
+
+    # ① 改成你的域名（已备案，且 A 记录已指向本机公网 IP）
+    server_name your-domain.com;
+
+    # ② 改成服务器上的站点目录，也就是服务器上 git clone / git pull 的那个目录
+    root /var/www/600days;
+
+    index index.html;
+    charset utf-8;
+    server_tokens off;              # 响应头里不暴露 nginx 版本号
+
+    access_log /var/log/nginx/600days.access.log;
+    error_log  /var/log/nginx/600days.error.log;
+
+    # -----------------------------------------------------------------------
+    # gzip：文本资源压缩后再传输，省流量、首屏更快
+    # -----------------------------------------------------------------------
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_vary on;
+    # 注意：text/html 默认就会被 gzip，不要再写进 gzip_types，
+    #      否则 nginx -t 会提示 duplicate MIME type "text/html" 警告。
+    gzip_types text/css application/javascript image/svg+xml application/json;
+
+    # -----------------------------------------------------------------------
+    # 隐藏文件：禁止访问 .git、.env 等（防止仓库/源码信息泄露）
+    # -----------------------------------------------------------------------
+    # 例外：certbot / Let's Encrypt 的验证文件必须能被外网访问，否则证书签不下来
+    location ^~ /.well-known/acme-challenge/ {
+        allow all;
+        default_type "text/plain";
+    }
+
+    location ~ /\. {
+        deny all;
+        access_log off;
+        log_not_found off;
+    }
+
+    # -----------------------------------------------------------------------
+    # HTML：不缓存。expires -1 等价于 Cache-Control: no-cache，
+    # 保证改完文案、刷新页面立刻看到新内容。
+    # -----------------------------------------------------------------------
+    location = /index.html {
+        expires -1;
+    }
+
+    # -----------------------------------------------------------------------
+    # CSS / JS：浏览器缓存 30 天；靠 index.html 里的 ?v=1 版本号让新版本立即生效
+    # （改了 style.css / main.js 记得把 v 数字 +1，见 README「版本号」一节）
+    # -----------------------------------------------------------------------
+    location ~* \.(?:css|js)$ {
+        expires 30d;
+        access_log off;
+    }
+
+    # -----------------------------------------------------------------------
+    # 图片：浏览器缓存 30 天。webp/jpg 已经是压缩格式，不需要再 gzip。
+    # -----------------------------------------------------------------------
+    location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico)$ {
+        expires 30d;
+        access_log off;
+    }
+
+    # -----------------------------------------------------------------------
+    # 其余路径：先找同名文件，再找目录，都没有就回首页。
+    # 这样访问一个不存在的地址也不会掉进 nginx 默认 404 页面。
+    # -----------------------------------------------------------------------
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # -----------------------------------------------------------------------
+    # 配好 HTTPS 之后，取消下面这行的注释，让 http 自动跳转到 https。
+    # 必须和文件末尾的 443 段一起启用；没有证书前不要打开，否则全站打不开。
+    # -----------------------------------------------------------------------
+    # return 301 https://$host$request_uri;
+}
+
+# ===========================================================================
+# HTTPS（443）—— 申请到证书后再启用
+# ---------------------------------------------------------------------------
+# 启用步骤：
+#   1. 拿到证书（阿里云免费证书 / certbot，见 README「HTTPS 证书」）
+#   2. 把下面 server { ... } 整段里每一行开头的 "# " 去掉（缩进保留）
+#   3. 改 ③ 处的两行证书路径
+#   4. 把上面 80 段里 return 301 https://... 那行也取消注释
+#   5. sudo nginx -t && sudo systemctl reload nginx
+#   6. 阿里云安全组放行 443
+#
+# 注意：nginx 1.25.1 及以上版本会提示 "listen ... http2" 参数已弃用。
+#      遇到时把 listen 443 ssl http2; 改成两行：
+#          listen 443 ssl;
+#          http2 on;
+# ===========================================================================
+# server {
+#     listen 443 ssl http2;
+#
+#     server_name your-domain.com;
+#     root /var/www/600days;
+#     index index.html;
+#     charset utf-8;
+#     server_tokens off;
+#
+#     access_log /var/log/nginx/600days.ssl.access.log;
+#     error_log  /var/log/nginx/600days.ssl.error.log;
+#
+#     # ③ 改成你的证书实际路径（阿里云下载的 Nginx 格式：xxx.pem + xxx.key）
+#     ssl_certificate     /etc/nginx/ssl/your-domain.com.pem;
+#     ssl_certificate_key /etc/nginx/ssl/your-domain.com.key;
+#
+#     ssl_protocols TLSv1.2 TLSv1.3;
+#     ssl_ciphers HIGH:!aNULL:!MD5;
+#     ssl_prefer_server_ciphers off;
+#     ssl_session_cache shared:SSL:10m;
+#     ssl_session_timeout 1d;
+#
+#     gzip on;
+#     gzip_comp_level 5;
+#     gzip_min_length 1024;
+#     gzip_vary on;
+#     gzip_types text/css application/javascript image/svg+xml application/json;
+#
+#     location ~ /\. {
+#         deny all;
+#         access_log off;
+#         log_not_found off;
+#     }
+#
+#     location = /index.html {
+#         expires -1;
+#     }
+#
+#     location ~* \.(?:css|js)$ {
+#         expires 30d;
+#         access_log off;
+#     }
+#
+#     location ~* \.(?:webp|jpg|jpeg|png|gif|svg|ico)$ {
+#         expires 30d;
+#         access_log off;
+#     }
+#
+#     location / {
+#         try_files $uri $uri/ /index.html;
+#     }
+# }
