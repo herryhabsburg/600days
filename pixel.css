@@ -2435,3 +2435,35 @@ button { font-family: inherit; }
 .friend-row.is-request { background: #FDF0F0; border-color: var(--rose2); }
 
 .friend-row.is-request .friend-name { color: var(--rose2); }
+
+/* v13 · 湖边钓鱼按钮 */
+.pond-action {
+  position: absolute;
+  right: 12px;
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px));
+  z-index: 11;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 3px solid var(--ink);
+  background: #CFE8F0;
+  color: #37586E;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 1px;
+  box-shadow: 4px 4px 0 rgba(75, 58, 58, .28);
+  cursor: pointer;
+}
+
+.pond-action:disabled { opacity: .55; cursor: wait; }
+
+@media (max-width: 640px) {
+  .pond-action { bottom: max(92px, calc(env(safe-area-inset-bottom) + 80px)); right: 10px; }
+}
+
+.island-name.is-coin {
+  border-color: var(--gold);
+  background: #FFF3C4;
+  color: var(--ink);
+  font-size: 9px;
+  padding: 1px 4px;
+}

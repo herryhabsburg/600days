@@ -808,7 +808,13 @@ const ISLAND_ITEMS = {
   pearl: { name: "珍珠", food: 0, color: "#F2EDE4" },
   bottle: { name: "旧瓶子", food: 0, color: "#A8C3D8" },
   dogfood: { name: "狗粮", food: 8, color: "#B98A63" },
-  bouquet: { name: "花束", food: 0, color: "#E8A0B0" }
+  bouquet: { name: "花束", food: 0, color: "#E8A0B0" },
+  crucian: { name: "鲫鱼", food: 5, color: "#B9D3C2" },
+  koi: { name: "锦鲤", food: 0, color: "#F2A7A0" },
+  shrimp: { name: "河虾", food: 5, color: "#E8B48A" },
+  lotus: { name: "莲蓬", food: 0, color: "#A8C98A" },
+  mussel: { name: "湖蚌", food: 3, color: "#9EC6D8" },
+  oldboot: { name: "旧靴子", food: 0, color: "#8A7B6D" }
 };
 
 const ISLAND_SHOP = {
@@ -820,7 +826,13 @@ const ISLAND_SHOP = {
   pearl: { buy: 45, sell: 22 },
   bottle: { buy: 0, sell: 1 },
   dogfood: { buy: 12, sell: 3 },
-  bouquet: { buy: 30, sell: 10 }
+  bouquet: { buy: 30, sell: 10 },
+  crucian: { buy: 10, sell: 4 },
+  koi: { buy: 45, sell: 20 },
+  shrimp: { buy: 8, sell: 3 },
+  lotus: { buy: 15, sell: 6 },
+  mussel: { buy: 16, sell: 6 },
+  oldboot: { buy: 0, sell: 1 }
 };
 
 const ISLAND_GIFT_COINS = 5;
@@ -1124,10 +1136,19 @@ const ISLAND_LOOT = {
     { id: "pearl", weight: 6 },
     { id: "bottle", weight: 8 },
     { id: "nothing", weight: 29 }
+  ],
+  pond: [
+    { id: "crucian", weight: 28 },
+    { id: "shrimp", weight: 16 },
+    { id: "mussel", weight: 14 },
+    { id: "lotus", weight: 12 },
+    { id: "oldboot", weight: 8 },
+    { id: "koi", weight: 6 },
+    { id: "nothing", weight: 16 }
   ]
 };
 
-const ISLAND_GATHER_COOLDOWN = { fish: 6500, net: 13000 };
+const ISLAND_GATHER_COOLDOWN = { fish: 6500, net: 13000, pond: 18000 };
 
 function islandLootSegments(kind) {
   return (ISLAND_LOOT[kind] || ISLAND_LOOT.fish).map(function (row) {
@@ -1156,7 +1177,7 @@ function handleIslandGather(req, res) {
     try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
     const character = islandSafeId(body.character);
     const action = String(body.action || "");
-    if (!character || ["fish", "net"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
+    if (!character || ["fish", "net", "pond"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
     const player = islandPlayer(character);
     const now = Date.now();
     const cooldown = ISLAND_GATHER_COOLDOWN[action] || 6000;
@@ -1170,9 +1191,9 @@ function handleIslandGather(req, res) {
     if (itemId !== "nothing") {
       player.bag[itemId] = (player.bag[itemId] || 0) + 1;
       item = { id: itemId, name: ISLAND_ITEMS[itemId].name, count: player.bag[itemId], food: ISLAND_ITEMS[itemId].food };
-      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 钓到了 " : " 捕到了 ") + item.name);
+      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 钓到了 " : action === "net" ? " 捕到了 " : " 在湖里钓到了 ") + item.name);
     } else {
-      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 这次什么都没钓到" : " 这次什么都没捕到"));
+      islandChatPush("system", "", islandNameOf(character) + (action === "fish" ? " 这次什么都没钓到" : action === "net" ? " 这次什么都没捕到" : " 这次湖里什么都没钓到"));
     }
     islandSavePlayersSoon();
     return sendJson(res, 200, {
@@ -1244,6 +1265,63 @@ function handleIslandShopPost(req, res) {
       ok: true,
       coins: player.coins,
       message: (action === "buy" ? "买到了 " : "卖掉了 ") + ISLAND_ITEMS[itemId].name,
+      player: islandPlayerPayload(character)
+    });
+  });
+}
+
+const ISLAND_COIN_SPOT_COUNT = 6;
+const ISLAND_COIN_RESPAWN_MS = 5 * 60 * 1000;
+
+function islandAvailableCoinSpots(player) {
+  const now = Date.now();
+  const spots = [];
+  if (!player.coinSpots || typeof player.coinSpots !== "object") player.coinSpots = {};
+  for (let i = 0; i < ISLAND_COIN_SPOT_COUNT; i++) {
+    const last = Number(player.coinSpots[i] || 0);
+    if (!last || now - last >= ISLAND_COIN_RESPAWN_MS) spots.push(i);
+  }
+  return spots;
+}
+
+function handleIslandCoinsGet(res, url) {
+  const character = islandSafeId(url.searchParams.get("character"));
+  if (!character) return sendJson(res, 400, { ok: false, error: "bad character" });
+  const player = islandPlayer(character);
+  return sendJson(res, 200, {
+    ok: true,
+    spots: islandAvailableCoinSpots(player),
+    respawnMs: ISLAND_COIN_RESPAWN_MS
+  });
+}
+
+function handleIslandCoinsPost(req, res) {
+  readBody(req, 1024, function (error, raw) {
+    if (error) return sendJson(res, 400, { ok: false, error: "bad body" });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) { return sendJson(res, 400, { ok: false, error: "bad json" }); }
+    const character = islandSafeId(body.character);
+    const spot = Number(body.spot);
+    if (!character || !Number.isInteger(spot) || spot < 0 || spot >= ISLAND_COIN_SPOT_COUNT) {
+      return sendJson(res, 400, { ok: false, error: "bad request" });
+    }
+    const player = islandPlayer(character);
+    if (!player.coinSpots || typeof player.coinSpots !== "object") player.coinSpots = {};
+    const now = Date.now();
+    const last = Number(player.coinSpots[spot] || 0);
+    if (last && now - last < ISLAND_COIN_RESPAWN_MS) {
+      return sendJson(res, 429, { ok: false, error: "cooldown", wait: ISLAND_COIN_RESPAWN_MS - (now - last) });
+    }
+    const amount = 2 + Math.floor(Math.random() * 4);
+    player.coinSpots[spot] = now;
+    player.coins = Number(player.coins || 0) + amount;
+    islandSavePlayersSoon();
+    islandChatPush("system", "", islandNameOf(character) + " 在岛上捡到了 " + amount + " 枚贝壳币");
+    return sendJson(res, 200, {
+      ok: true,
+      amount: amount,
+      coins: player.coins,
+      spots: islandAvailableCoinSpots(player),
       player: islandPlayerPayload(character)
     });
   });
@@ -1692,6 +1770,12 @@ const server = http.createServer(function (req, res) {
 
     if (url.pathname === "/api/island/gift" && req.method === "POST") {
       return handleIslandGift(req, res);
+    }
+
+    if (url.pathname === "/api/island/coins") {
+      if (req.method === "GET") return handleIslandCoinsGet(res, url);
+      if (req.method === "POST") return handleIslandCoinsPost(req, res);
+      return sendJson(res, 405, { ok: false, error: "method not allowed" });
     }
 
     if (url.pathname === "/api/island/shop") {

@@ -534,6 +534,9 @@
     }
     rebuildIslanders();
     syncIsland();
+    coinSpots = [];
+    coinCharacterId = null;
+    loadCoinSpots();
   }
 
   function updateIslanders(dt) {
@@ -698,6 +701,7 @@
     startPresenceSync();
     syncIsland();
     updateChatVisibility();
+    loadCoinSpots();
   }
 
   function bindCreator() {
@@ -744,6 +748,7 @@
       rebuildIslanders();
       startPresenceSync();
       updateChatVisibility();
+      loadCoinSpots();
     } else {
       stopPresenceSync();
       updateChatVisibility();
@@ -2274,6 +2279,92 @@
   /* ------------------------------ 贝壳 / 池塘 ------------------------------ */
 
   var SHELL_TILES = [[20, 35], [23, 36], [30, 36]];
+  var COIN_POSITIONS = [[24, 32], [18, 30], [33, 26], [22, 21], [35, 18], [29, 31]];
+  var coinSpots = [];
+  var coinCharacterId = null;
+
+  async function loadCoinSpots() {
+    var profile = activeProfile();
+    if (!profile) { coinSpots = []; coinCharacterId = null; return; }
+    if (!(await apiCheck())) { coinSpots = []; return; }
+    try {
+      var data = await apiGet("/island/coins?character=" + encodeURIComponent(profile.id));
+      if (coinCharacterId !== profile.id) {
+        coinCharacterId = profile.id;
+      }
+      coinSpots = (data.spots || []).filter(function (spot) { return COIN_POSITIONS[spot]; });
+    } catch (error) {
+      coinSpots = [];
+    }
+  }
+
+  function coinAt(wx, wy) {
+    for (var i = 0; i < coinSpots.length; i++) {
+      var pos = COIN_POSITIONS[coinSpots[i]];
+      if (!pos) continue;
+      var cx = pos[0] * TILE + 8;
+      var cy = pos[1] * TILE + 10;
+      if (Math.hypot(wx - cx, wy - cy) < 15) return coinSpots[i];
+    }
+    return null;
+  }
+
+  async function collectCoin(spot) {
+    var profile = activeProfile();
+    if (!profile) return;
+    if (!(await apiCheck())) { showToast("本地预览不能捡贝壳币", true); return; }
+    try {
+      var response = await fetch("./api/island/coins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character: profile.id, spot: spot })
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok || !data || !data.ok) {
+        if (response.status === 429) {
+          showToast("这枚刚被捡走了，过一会儿再来");
+          loadCoinSpots();
+        } else {
+          showToast("没捡起来，再试一次", true);
+        }
+        return;
+      }
+      playerData = data.player || playerData;
+      coinSpots = (data.spots || []).slice();
+      var pos = COIN_POSITIONS[spot];
+      if (pos) spawnHearts(pos[0] * TILE + 8, pos[1] * TILE - 4, 4);
+      showToast("捡到 " + data.amount + " 枚贝壳币");
+    } catch (error) {
+      showToast("没捡起来，再试一次", true);
+    }
+  }
+
+  function drawCoins(ox, oy, t) {
+    coinSpots.forEach(function (spot) {
+      var pos = COIN_POSITIONS[spot];
+      if (!pos) return;
+      var x = pos[0] * TILE + 8 - ox;
+      var y = pos[1] * TILE + 11 - oy;
+      if (x < -20 || y < -20 || x > view.w + 20 || y > view.h + 20) return;
+      ctx.fillStyle = "rgba(255,217,138,.22)";
+      ctx.fillRect(Math.round(x) - 6, Math.round(y) - 6, 12, 12);
+      ctx.fillStyle = "rgba(35,31,34,.2)";
+      ctx.fillRect(Math.round(x) - 4, Math.round(y) + 2, 9, 2);
+      ctx.fillStyle = PAL.gold;
+      ctx.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 7);
+      ctx.fillStyle = "#FFF3C4";
+      ctx.fillRect(Math.round(x) - 3, Math.round(y) - 3, 3, 2);
+      ctx.fillStyle = "#E8B95E";
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) + 1, 4, 1);
+      ctx.fillStyle = "#FFF3C4";
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 2, 1);
+      var twinkle = (Math.sin(t * 4 + spot * 1.7) + 1) / 2;
+      if (twinkle > 0.55) {
+        ctx.fillStyle = "rgba(255,243,196," + (0.5 + twinkle * 0.5) + ")";
+        ctx.fillRect(Math.round(x) + 4, Math.round(y) - 6 + Math.round(twinkle * 2), 2, 2);
+      }
+    });
+  }
 
   function initShells() {
     var collected = localGetShells();
@@ -4191,6 +4282,20 @@
   var wheelTimer = null;
   var gatherCooldowns = { fish: 0, net: 0 };
 
+  function updatePondAction() {
+    var button = byId("btn-pond");
+    if (!button) return;
+    var pondCenterX = 36.5 * TILE;
+    var pondCenterY = 28.5 * TILE;
+    var nearPond = !player.sailing && Math.hypot(player.x - pondCenterX, player.y - pondCenterY) < 122;
+    var show = nearPond && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    button.hidden = !show;
+    if (!show) return;
+    var cool = Math.max(0, gatherCooldowns.pond - Date.now());
+    button.disabled = gathering || cool > 0;
+    button.textContent = cool > 0 ? "湖边 " + Math.ceil(cool / 1000) + "s" : "湖边钓鱼";
+  }
+
   function updateBoatActions() {
     var bar = byId("boat-actions");
     if (!bar) return;
@@ -4279,7 +4384,7 @@
     if (!layer || !canvasEl) return;
     wheelOpen = true;
     layer.hidden = false;
-    if (title) title.textContent = kind === "fish" ? "钓鱼转盘" : "捕猎转盘";
+    if (title) title.textContent = kind === "fish" ? "钓鱼转盘" : kind === "net" ? "捕猎转盘" : "湖边钓鱼转盘";
     if (result) result.textContent = "转一转…";
     if (close) close.hidden = true;
     gatherCooldowns[kind] = Date.now() + (Number(cooldownMs) || 6500);
@@ -4304,13 +4409,15 @@
       if (p < 1) {
         requestAnimationFrame(frame);
       } else {
-        if (result) result.textContent = item ? ("钓到：" + item.name) : (kind === "fish" ? "这次什么都没钓到" : "这次什么都没捕到");
+        var successLabel = kind === "fish" ? "钓到：" : kind === "net" ? "捕到：" : "湖里钓到：";
+        var failLabel = kind === "fish" ? "这次什么都没钓到" : kind === "net" ? "这次什么都没捕到" : "这次湖里什么都没钓到";
+        if (result) result.textContent = item ? (successLabel + item.name) : failLabel;
         if (close) close.hidden = false;
         if (item) {
           spawnHearts(player.x, player.y - 18, 3);
-          showToast((kind === "fish" ? "钓到：" : "捕到：") + item.name + " ×1");
+          showToast(successLabel + item.name + " ×1");
         } else {
-          showToast(kind === "fish" ? "空手而归" : "什么都没捕到");
+          showToast(failLabel);
         }
         wheelTimer = setTimeout(closeWheel, 2200);
       }
@@ -4319,8 +4426,14 @@
   }
 
   async function gather(kind) {
-    if (!player.sailing || gathering || wheelOpen || state.panelOpen || state.creatorOpen || interaction) return;
+    if (gathering || wheelOpen || state.panelOpen || state.creatorOpen || interaction) return;
     if (Date.now() < gatherCooldowns[kind]) return;
+    if (kind === "pond") {
+      if (player.sailing) { showToast("在湖边钓鱼不用坐船"); return; }
+      if (Math.hypot(player.x - 36.5 * TILE, player.y - 28.5 * TILE) > 130) { showToast("走到湖边再下竿"); return; }
+    } else if (!player.sailing) {
+      return;
+    }
     var profile = activeProfile();
     if (!profile) return;
     if (!(await apiCheck())) {
@@ -4329,7 +4442,7 @@
     }
     gathering = true;
     updateBoatActions();
-    showToast(kind === "fish" ? "甩竿了，等水面动…" : "下海捕猎…");
+    showToast(kind === "fish" ? "甩竿了，等水面动…" : kind === "net" ? "下海捕猎…" : "在湖边下竿…");
     try {
       var response = await fetch("./api/island/gather", {
         method: "POST",
@@ -4905,6 +5018,14 @@
     pets.forEach(function (pet) {
       entries.push({ key: "pet-" + pet.id, name: pet.name, x: pet.x, y: pet.y, offY: 13, pet: true });
     });
+    coinSpots.forEach(function (spot) {
+      var pos = COIN_POSITIONS[spot];
+      if (!pos) return;
+      var coinX = pos[0] * TILE + 8;
+      var coinY = pos[1] * TILE + 8;
+      if (Math.hypot(player.x - coinX, player.y - coinY) > 150) return;
+      entries.push({ key: "coin-" + spot, name: "贝壳币", x: coinX, y: coinY, offY: 12, pet: false, coin: true });
+    });
 
     var seen = {};
     entries.forEach(function (entry) {
@@ -4912,7 +5033,7 @@
       var el = labels[entry.key];
       if (!el) {
         el = document.createElement("span");
-        el.className = "island-name" + (entry.pet ? " is-pet" : "") + (entry.self ? " is-self" : "") + (entry.remote ? " is-remote" : "");
+        el.className = "island-name" + (entry.pet ? " is-pet" : "") + (entry.self ? " is-self" : "") + (entry.remote ? " is-remote" : "") + (entry.coin ? " is-coin" : "");
         stage.appendChild(el);
         labels[entry.key] = el;
       }
@@ -4964,6 +5085,7 @@
 
     // 贝壳 / 水花 / 跳鱼
     drawShells(ox, oy, t);
+    drawCoins(ox, oy, t);
     drawExtras(ox, oy);
     if (nearDockBoat() && !state.panelOpen && !state.creatorOpen) drawDockPrompt(ox, oy, t);
 
@@ -5102,6 +5224,12 @@
       return;
     }
 
+    var coinSpot = coinAt(wx, wy);
+    if (coinSpot !== null) {
+      collectCoin(coinSpot);
+      return;
+    }
+
     var remote = remoteAt(wx, wy);
     if (remote) {
       openEmoteMenu(remote);
@@ -5209,6 +5337,7 @@
 
     updateInteraction(dt);
     updateBoatActions();
+    updatePondAction();
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
       updatePets(dt);
@@ -5254,6 +5383,8 @@
     if (netButton) netButton.addEventListener("click", function () { gather("net"); });
     var wheelClose = byId("wheel-close");
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
+    var pondButton = byId("btn-pond");
+    if (pondButton) pondButton.addEventListener("click", function () { gather("pond"); });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) syncIsland();
     });
@@ -5265,9 +5396,10 @@
     requestAnimationFrame(loop);
 
     window.addEventListener("resize", function () { resize(); });
+    setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, sendChat: sendChatText, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {
