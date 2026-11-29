@@ -103,6 +103,8 @@
     pending: null
   };
 
+  var isSleeping = false;
+
   var stateWeather = {
     type: "sunny", name: "晴朗", tag: "心情好，走得快", speed: 1.15,
     frozen: false, noSeaFish: false
@@ -326,7 +328,8 @@
       makeBuilding("garden", "心愿花园", { x: 37, y: 20, w: 4, h: 3, door: [39, 23], draw: drawGarden }),
       makeBuilding("dock", "时光码头", { x: 30, y: 31, w: 3, h: 3, door: [31, 34], draw: drawBooth }),
       makeBuilding("blessing", "祝福墙", { x: 20, y: 25, w: 3, h: 2, door: [21, 27], draw: drawBlessingWall }),
-      makeBuilding("shop", "岛上商店", { x: 23, y: 18, w: 3, h: 2, door: [24, 20], draw: drawShop })
+      makeBuilding("shop", "岛上商店", { x: 23, y: 18, w: 3, h: 2, door: [24, 20], draw: drawShop }),
+      makeBuilding("sleep", "梦乡小屋", { x: 32, y: 15, w: 4, h: 3, door: [33, 18], draw: drawSleepHouse })
     ];
 
     // 建筑 footprint 不可走
@@ -909,6 +912,7 @@
       facing: Number(entry.facing) < 0 ? -1 : 1,
       walking: !!entry.walking,
       sailing: !!entry.sailing,
+      sleeping: !!entry.sleeping,
       step: 0
     };
   }
@@ -922,6 +926,7 @@
     remote.targetY = Number(entry.y) || remote.targetY;
     remote.facing = Number(entry.facing) < 0 ? -1 : 1;
     remote.sailing = !!entry.sailing;
+    remote.sleeping = !!entry.sleeping;
     remote.remoteWalking = !!entry.walking;
   }
 
@@ -950,6 +955,10 @@
 
   function updateRemotes(dt) {
     remotes.forEach(function (remote) {
+      if (remote.sleeping) {
+        remote.walking = false;
+        return;
+      }
       if (remote.lockedUntil && performance.now() < remote.lockedUntil) {
         remote.walking = false;
         return;
@@ -972,6 +981,17 @@
     });
   }
 
+  function drawSleepZ(x, y, t) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255,249,240,.92)";
+    ctx.font = "8px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("z", Math.round(x) + 9, Math.round(y) - 17 + Math.round(Math.sin(t * 2) * 2));
+    ctx.font = "11px monospace";
+    ctx.fillText("Z", Math.round(x) + 14, Math.round(y) - 24 + Math.round(Math.sin(t * 2 + 1) * 2));
+    ctx.restore();
+  }
+
   function drawRemote(remote, ox, oy) {
     var set = (sprites.characters && sprites.characters[remote.lookId]) || null;
     if (!set) {
@@ -991,6 +1011,7 @@
       ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
       drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4, remote.facing);
     }
+    if (remote.sleeping) drawSleepZ(x, y, state.time);
   }
 
   function remoteAt(wx, wy) {
@@ -1015,6 +1036,7 @@
       facing: player.facing,
       walking: player.walking ? 1 : 0,
       sailing: player.sailing ? 1 : 0,
+      sleeping: isSleeping ? 1 : 0,
       since: syncSince,
       chatSince: chatSince
     };
@@ -1043,6 +1065,7 @@
       applyFriendRequests(data.requests || []);
       applyNotifications(data.notifications || {});
       applyWeather(data.weather);
+      if (data.sleepSkip) showToast("大家都睡着了，天气跳到了 " + ((data.weather && data.weather.name) || "下一个"));
       syncFailures = 0;
     } catch (error) {
       syncFailures++;
@@ -1885,6 +1908,45 @@
     rect(c, x + 22, y + h - 21, 2, 3, PAL.wood2);
   }
 
+  function drawSleepHouse(c, b) {
+    var x = b.x * TILE;
+    var y = b.y * TILE;
+    var w = b.w * TILE;
+    var h = b.h * TILE;
+
+    rect(c, x + 2, y + h - 12, w - 4, 10, "rgba(75,58,58,.18)");
+    rect(c, x + 4, y + 18, w - 8, h - 12, PAL.cream);
+    rect(c, x + 4, y + 18, w - 8, 3, PAL.pink);
+
+    // 屋顶
+    for (var i = 0; i < 6; i++) {
+      rect(c, x + 2 + i * 3, y + 16 - i * 3, w - 4 - i * 6, 4, i % 2 === 0 ? PAL.rose2 : PAL.rose);
+    }
+    rect(c, x + w - 16, y + 2, 7, 13, PAL.brown2);
+    rect(c, x + w - 14, y + 0, 3, 3, PAL.brown);
+
+    // 门
+    rect(c, x + 22, y + 32, 14, 27, PAL.brown2);
+    rect(c, x + 24, y + 34, 10, 25, PAL.brown);
+    rect(c, x + 34, y + 40, 2, 2, PAL.gold);
+
+    // 月亮窗
+    rect(c, x + 8, y + 30, 12, 12, PAL.ink2);
+    rect(c, x + 10, y + 32, 8, 8, PAL.glass);
+    rect(c, x + 11, y + 33, 3, 3, "#FFF3C4");
+    rect(c, x + 16, y + 36, 2, 2, "#FFF3C4");
+
+    // 招牌上的 Z
+    rect(c, x + 35, y + 11, 14, 8, PAL.ink);
+    c.fillStyle = PAL.gold;
+    c.fillRect(x + 38, y + 13, 2, 2);
+    c.fillRect(x + 42, y + 13, 2, 2);
+    c.fillRect(x + 44, y + 12, 2, 2);
+
+    lights.push({ x: x + 14, y: y + 36, r: 11 });
+    lights.push({ x: x + 29, y: y + 31, r: 9 });
+  }
+
   function drawShop(c, b) {
     var x = b.x * TILE;
     var y = b.y * TILE;
@@ -2248,7 +2310,7 @@
   }
 
   function updateHint() {
-    if (state.panelOpen || state.creatorOpen || interaction) {
+    if (state.panelOpen || state.creatorOpen || interaction || isSleeping) {
       hintEl.hidden = true;
       hideDockAction();
       return;
@@ -2263,7 +2325,7 @@
       return;
     }
     hintEl.hidden = true;
-    if (nearDockBoat() && !(stateWeather.frozen && !player.sailing)) {
+    if (nearDockBoat() && !(stateWeather.frozen && !player.sailing) && !stateWeather.noSeaFish) {
       showDockAction();
       return;
     }
@@ -2312,6 +2374,10 @@
 
   function setSailing(value) {
     if (!!value === player.sailing) return;
+    if (value && stateWeather.noSeaFish) {
+      showToast("暴雨天不能出海");
+      return;
+    }
     if (value && stateWeather.frozen) {
       showToast("海面结冰了，不用坐船，直接走过去吧");
       return;
@@ -4162,7 +4228,7 @@
   function updateWeatherAdminVisibility() {
     var button = byId("btn-weather-admin");
     if (!button) return;
-    button.hidden = state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
+    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
   }
 
   function openWeatherAdmin() {
@@ -4248,7 +4314,12 @@
       showToast("冰化了，回到码头上");
     }
     if (weather.noSeaFish) {
+      if (player.sailing) {
+        returnToDock(true);
+        showToast("暴雨来了，被浪推回码头");
+      }
       updateBoatActions();
+      updatePondAction();
     }
     syncIsland();
   }
@@ -4274,7 +4345,7 @@
   function updateReturnDock() {
     var button = byId("btn-return-dock");
     if (!button) return;
-    button.hidden = state.panelOpen || state.creatorOpen || interaction || wheelOpen || blessingNoticeShown;
+    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || blessingNoticeShown;
   }
 
   /* ------------------------------ 世界聊天 -------------------------------- */
@@ -4532,7 +4603,7 @@
     var pondCenterX = 36.5 * TILE;
     var pondCenterY = 28.5 * TILE;
     var nearPond = !player.sailing && Math.hypot(player.x - pondCenterX, player.y - pondCenterY) < 160;
-    var show = nearPond && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    var show = nearPond && !stateWeather.noSeaFish && !isSleeping && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     button.hidden = !show;
     if (!show) return;
     var cool = Math.max(0, gatherCooldowns.pond - Date.now());
@@ -4544,7 +4615,7 @@
     var bar = byId("boat-actions");
     if (!bar) return;
     var onSea = player.sailing || (stateWeather.frozen && waterAtPixel(player.x, player.y));
-    var show = onSea && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    var show = onSea && !stateWeather.noSeaFish && !isSleeping && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     bar.hidden = !show;
     if (!show) return;
     var fish = byId("btn-fish");
@@ -4673,6 +4744,7 @@
   async function gather(kind) {
     if (gathering || wheelOpen || state.panelOpen || state.creatorOpen || interaction) return;
     if (Date.now() < gatherCooldowns[kind]) return;
+    if (stateWeather.noSeaFish) { showToast("暴雨天不能出海，也不能钓鱼捕猎"); return; }
     if (kind === "pond") {
       if (player.sailing) { showToast("在湖边钓鱼不用坐船"); return; }
       if (Math.hypot(player.x - 36.5 * TILE, player.y - 28.5 * TILE) > 260) { showToast("走到湖边再下竿"); return; }
@@ -4997,6 +5069,56 @@
     }
   }
 
+  /* ------------------------------ 梦乡小屋 -------------------------------- */
+
+  function updateSleepUi() {
+    var bar = byId("sleep-bar");
+    if (bar) bar.hidden = !isSleeping;
+    if (isSleeping) hintEl.hidden = true;
+  }
+
+  function setSleeping(value) {
+    value = !!value;
+    if (value === isSleeping) return;
+    isSleeping = value;
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    if (isSleeping) {
+      player.sailing = false;
+      closePanel();
+      hideEmoteMenu();
+      hidePondMenu();
+      updateSleepUi();
+      showToast("你睡着了…");
+    } else {
+      updateSleepUi();
+      showToast("醒了");
+    }
+    syncIsland();
+  }
+
+  async function renderSleep(body) {
+    body.innerHTML = '<div class="sleep-panel">' +
+      '<div class="sleep-bed"></div>' +
+      '<p class="sleep-panel-text">' +
+      (isSleeping
+        ? "你已经睡着了。岛上所有在线的人都睡着时，天气会被一起跳过去。"
+        : "床上铺着晒过太阳的被子。躺下之后不能走动，想醒的时候点下面的按钮。") +
+      "</p>" +
+      '<div class="sleep-panel-actions">' +
+      (isSleeping
+        ? '<button class="pixel-btn" type="button" id="sleep-wake">起床</button>'
+        : '<button class="pixel-btn" type="button" id="sleep-go">躺下睡觉</button>') +
+      "</div>" +
+      '<p class="profile-empty">如果岛上所有在线的人都睡着了，会一起跳过当前的天气，直接进入下一个天气。</p>' +
+      "</div>";
+    var go = byId("sleep-go");
+    if (go) go.addEventListener("click", function () { setSleeping(true); });
+    var wake = byId("sleep-wake");
+    if (wake) wake.addEventListener("click", function () { setSleeping(false); });
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -5047,6 +5169,10 @@
     if (id === "social") {
       panelTitle.textContent = "好友 / 私信";
       return renderSocial(panelBody);
+    }
+    if (id === "sleep") {
+      panelTitle.textContent = "梦乡小屋";
+      return renderSleep(panelBody);
     }
     if (id === "shop") {
       panelTitle.textContent = "岛上商店";
@@ -5279,7 +5405,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
+    if (state.panelOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -5511,6 +5637,7 @@
       ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
       drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4 + bob, player.facing);
     }
+    if (isSleeping) drawSleepZ(x, y, state.time);
   }
 
   function drawPet(pet, ox, oy) {
@@ -5881,7 +6008,7 @@
   }
 
   function onCanvasTap(event) {
-    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
+    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -5977,7 +6104,7 @@
     window.addEventListener("keydown", function (event) {
       var key = event.key;
       if (key === "Control") ctrlDown = true;
-      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen) return;
+      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -6103,6 +6230,8 @@
     if (netButton) netButton.addEventListener("click", function () { gather("net"); });
     var wheelClose = byId("wheel-close");
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
+    var wakeButton = byId("btn-wake");
+    if (wakeButton) wakeButton.addEventListener("click", function () { setSleeping(false); });
     var returnButton = byId("btn-return-dock");
     if (returnButton) returnButton.addEventListener("click", function () { returnToDock(false); });
     var weatherAdminButton = byId("btn-weather-admin");
@@ -6141,7 +6270,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

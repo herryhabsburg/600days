@@ -560,7 +560,7 @@ const ISLAND_WEATHERS = {
   sunny: { name: "晴朗", tag: "心情好，走得快", speed: 1.15, catchRate: 1.1, rareRate: 1.25, petBonus: 1, frozen: false, noSeaFish: false },
   cloudy: { name: "多云", tag: "普普通通", speed: 1.0, catchRate: 1.0, rareRate: 1.0, petBonus: 0, frozen: false, noSeaFish: false },
   rain: { name: "下雨", tag: "鱼儿活跃", speed: 0.95, catchRate: 1.35, rareRate: 1.05, petBonus: -1, frozen: false, noSeaFish: false },
-  storm: { name: "暴雨", tag: "不能出海钓鱼", speed: 0.85, catchRate: 1.6, rareRate: 0.8, petBonus: -2, frozen: false, noSeaFish: true },
+  storm: { name: "暴雨", tag: "不能出海，不能钓鱼捕猎", speed: 0.85, catchRate: 1.6, rareRate: 0.8, petBonus: -2, frozen: false, noSeaFish: true },
   snow: { name: "下雪", tag: "海面结冰，可以直接走", speed: 0.95, catchRate: 0.8, rareRate: 0.9, petBonus: 1, frozen: true, noSeaFish: false },
   hot: { name: "炎热", tag: "走得慢，小狗懒洋洋", speed: 0.78, catchRate: 0.75, rareRate: 0.9, petBonus: -1, frozen: false, noSeaFish: false }
 };
@@ -686,8 +686,32 @@ function islandPresencePayload(entry) {
     y: Math.round(entry.y),
     facing: entry.facing < 0 ? -1 : 1,
     walking: entry.walking ? 1 : 0,
-    sailing: entry.sailing ? 1 : 0
+    sailing: entry.sailing ? 1 : 0,
+    sleeping: entry.sleeping ? 1 : 0
   };
+}
+
+let islandSleepSkipLock = false;
+
+function islandMaybeSkipWeatherBySleep() {
+  const now = Date.now();
+  let active = 0;
+  let allAsleep = true;
+  islandPresence.forEach(function (entry) {
+    if (now - entry.seen > ISLAND_STALE_MS) return;
+    active++;
+    if (!entry.sleeping || entry.sailing) allAsleep = false;
+  });
+  if (active > 0 && allAsleep) {
+    if (islandSleepSkipLock) return false;
+    islandSleepSkipLock = true;
+    const next = islandPickWeather();
+    islandSetWeather(next, true);
+    islandChatPush("system", "", "大家都睡着了，一起跳到了：" + ISLAND_WEATHERS[next].name);
+    return true;
+  }
+  islandSleepSkipLock = false;
+  return false;
 }
 
 function handleIslandSync(req, res) {
@@ -716,15 +740,20 @@ function handleIslandSync(req, res) {
       facing: Number(body.facing) < 0 ? -1 : 1,
       walking: !!body.walking,
       sailing: !!body.sailing,
+      sleeping: !!body.sleeping,
       seen: now
     });
     const wasMember = !!islandMembers[id];
     islandRemember(islandPresence.get(session));
     if (!previous) {
       islandChatPush("system", "", name + (wasMember ? " 上岛了" : " 上岛了，先去祝福墙写句祝福吧（写完能领贝壳币）"));
+    } else if (!!previous.sleeping !== !!body.sleeping) {
+      islandChatPush("system", "", name + (body.sleeping ? " 去梦乡小屋睡着了" : " 睡醒了"));
     } else if (!!previous.sailing !== !!body.sailing) {
       islandChatPush("system", "", name + (body.sailing ? " 出海了" : " 回到岛上了"));
     }
+
+    const sleepSkip = islandMaybeSkipWeatherBySleep();
 
     let since = Number(body.since);
     if (!Number.isFinite(since) || since < 0) since = 0;
@@ -749,6 +778,7 @@ function handleIslandSync(req, res) {
       chat: chat,
       chatCursor: islandChatSeq - 1,
       weather: islandWeatherPayload(),
+      sleepSkip: sleepSkip,
       requests: requests,
       notifications: notifications,
       cursor: islandEventSeq - 1
@@ -1243,7 +1273,7 @@ function handleIslandGather(req, res) {
     const character = islandSafeId(body.character);
     const action = String(body.action || "");
     if (!character || ["fish", "net", "pond"].indexOf(action) === -1) return sendJson(res, 400, { ok: false, error: "bad request" });
-    if ((ISLAND_WEATHERS[islandWeather.type] || {}).noSeaFish && (action === "fish" || action === "net")) {
+    if ((ISLAND_WEATHERS[islandWeather.type] || {}).noSeaFish) {
       return sendJson(res, 403, { ok: false, error: "storm", weather: islandWeatherPayload() });
     }
     const player = islandPlayer(character);
