@@ -3053,6 +3053,20 @@
     });
   }
 
+  function askAdminCode(reason) {
+    return openDialog({
+      title: "管理密码",
+      desc: reason || "这个操作需要管理密码。",
+      input: true,
+      confirmText: "确定"
+    }).then(function (value) {
+      value = String(value || "").trim();
+      if (!value) return "";
+      setCode(value);
+      return value;
+    });
+  }
+
   function bindDialog() {
     if (!dialogLayer) return;
     dialogOk.addEventListener("click", function () {
@@ -3200,7 +3214,9 @@
     }
   }
 
-  function chooseFiles(kind, purpose, done) {
+  async function chooseFiles(kind, purpose, done) {
+    var code = await askAdminCode(kind === "video" ? "添加视频需要管理密码。" : "添加照片需要管理密码。");
+    if (!code) return;
     var accept = kind === "video" ? "video/*" : "image/*";
     pickFiles(accept, true, async function (files) {
       if (!files.length) return;
@@ -3233,7 +3249,7 @@
     }
     var ok = await askConfirm("删除这个" + (item.type === "video" ? "视频" : "照片") + "？删了就找不回来。");
     if (!ok) return false;
-    if (!(await ensureCode("删除需要暗号。"))) return false;
+    if (!(await askAdminCode("删除照片/视频需要管理密码。"))) return false;
     try {
       await apiSend("/media?id=" + encodeURIComponent(item.id), "DELETE", null, true);
       showToast("删掉了");
@@ -3246,7 +3262,7 @@
   }
 
   async function saveOrder(kind, displayItems) {
-    if (!(await ensureCode("调整顺序要先对个暗号。"))) return false;
+    if (!(await askAdminCode("调整照片/视频顺序需要管理密码。"))) return false;
     var ids = displayItems.slice().reverse().map(function (item) { return item.id; });
     try {
       var data = await apiSend("/media/order", "POST", { kind: kind, ids: ids }, true);
@@ -3379,7 +3395,7 @@
     if (reset) {
       reset.addEventListener("click", async function () {
         if (!(await askConfirm("恢复成默认的占位图？"))) return;
-        if (!(await ensureCode("换照片需要暗号。"))) return;
+        if (!(await askAdminCode("修改首页照片需要管理密码。"))) return;
         apiSend("/settings", "POST", { heroPhoto: "" }, true)
           .then(function () { renderHome(body); showToast("恢复默认了"); })
           .catch(function () { showToast("没保存上", true); });
@@ -3634,6 +3650,7 @@
         if (!(await askConfirm("撕掉这张船票？"))) return;
         if (!(await ensureCode("撕船票要先对个暗号。"))) return;
         try {
+          if (!(await askAdminCode("删除故事需要管理密码。"))) return;
           var data = await apiSend("/stories", "POST", { action: "remove", id: item.id }, true);
           items = data.items || [];
           if (items.length) index = Math.min(index, items.length - 1);
@@ -3662,6 +3679,7 @@
         if (!date || !title) { showToast("日期和标题要填", true); return; }
         if (!(await ensureCode("放船票要先对个暗号。"))) return;
         try {
+          if (!(await askAdminCode("添加故事需要管理密码。"))) return;
           var data = await apiSend("/stories", "POST", { action: "add", date: date, title: title, text: text }, true);
           items = data.items || [];
           index = items.length - 1;
