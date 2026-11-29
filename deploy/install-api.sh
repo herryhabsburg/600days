@@ -86,7 +86,13 @@ if ! systemctl is-active --quiet 600days-api; then
 fi
 
 sleep 1
-HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:$PORT/api/health" || true)"
+if command -v curl >/dev/null 2>&1; then
+  HEALTH="$(curl -s --max-time 5 "http://127.0.0.1:$PORT/api/health" || true)"
+elif command -v wget >/dev/null 2>&1; then
+  HEALTH="$(wget -qO- --timeout=5 "http://127.0.0.1:$PORT/api/health" || true)"
+else
+  HEALTH=""
+fi
 echo "自检 /api/health：$HEALTH"
 
 if echo "$HEALTH" | grep -q '"ok":true'; then
