@@ -3210,3 +3210,134 @@ button { font-family: inherit; }
 }
 
 .look-btn .look-name.is-photo { color: var(--rose); }
+
+/* v28 · 个人动作菜单和动作照片 */
+.solo-menu {
+  position: absolute;
+  left: 50%;
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 86px));
+  z-index: 33;
+  transform: translateX(-50%);
+  width: min(92vw, 380px);
+  padding: 10px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 5px 5px 0 rgba(75, 58, 58, .28);
+}
+
+.solo-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.solo-menu-title {
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  letter-spacing: 3px;
+}
+
+.solo-menu-close {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ink);
+  background: #FFFDF8;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.solo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.solo-btn {
+  min-height: 34px;
+  padding: 6px 7px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.solo-btn:hover { background: var(--pink); }
+
+.solo-banner {
+  position: absolute;
+  top: max(96px, calc(env(safe-area-inset-top) + 84px));
+  left: 50%;
+  z-index: 12;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 249, 240, .93);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+.action-photo {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 36;
+  transform: translate(-50%, -50%) rotate(-2deg) scale(.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease, transform .28s ease;
+}
+
+.action-photo.is-show {
+  opacity: 1;
+  transform: translate(-50%, -50%) rotate(-2deg) scale(1);
+}
+
+.action-photo-card {
+  width: 190px;
+  padding: 8px 8px 10px;
+  border: 3px solid var(--ink);
+  background: #FFFDF6;
+  box-shadow: 8px 8px 0 rgba(30, 24, 24, .28);
+}
+
+.action-photo-card canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 2px solid rgba(75, 58, 58, .25);
+}
+
+.action-photo-title {
+  margin: 7px 0 2px;
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.action-photo-caption {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .solo-menu { bottom: max(92px, calc(env(safe-area-inset-bottom) + 82px)); }
+  .solo-grid { gap: 5px; }
+  .solo-btn { font-size: 9px; }
+}

@@ -2596,7 +2596,7 @@
   }
 
   function updateHint() {
-    if (state.panelOpen || state.creatorOpen || interaction || isSleeping) {
+    if (state.panelOpen || state.creatorOpen || interaction || isSleeping || soloAction || soloMenuOpen) {
       hintEl.hidden = true;
       hideDockAction();
       return;
@@ -4514,7 +4514,7 @@
   function updateWeatherAdminVisibility() {
     var button = byId("btn-weather-admin");
     if (!button) return;
-    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
+    button.hidden = isSleeping || soloAction || state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || blessingNoticeShown || weatherAdminOpen;
   }
 
   function openWeatherAdmin() {
@@ -4631,7 +4631,7 @@
   function updateReturnDock() {
     var button = byId("btn-return-dock");
     if (!button) return;
-    button.hidden = isSleeping || state.panelOpen || state.creatorOpen || interaction || wheelOpen || blessingNoticeShown;
+    button.hidden = isSleeping || soloAction || state.panelOpen || state.creatorOpen || interaction || wheelOpen || blessingNoticeShown;
   }
 
   /* ------------------------------ 世界聊天 -------------------------------- */
@@ -4889,7 +4889,7 @@
     var pondCenterX = 36.5 * TILE;
     var pondCenterY = 28.5 * TILE;
     var nearPond = !player.sailing && Math.hypot(player.x - pondCenterX, player.y - pondCenterY) < 160;
-    var show = nearPond && !stateWeather.noSeaFish && !isSleeping && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    var show = nearPond && !stateWeather.noSeaFish && !isSleeping && !soloAction && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     button.hidden = !show;
     if (!show) return;
     var cool = Math.max(0, gatherCooldowns.pond - Date.now());
@@ -4901,7 +4901,7 @@
     var bar = byId("boat-actions");
     if (!bar) return;
     var onSea = player.sailing || (stateWeather.frozen && waterAtPixel(player.x, player.y));
-    var show = onSea && !stateWeather.noSeaFish && !isSleeping && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
+    var show = onSea && !stateWeather.noSeaFish && !isSleeping && !soloAction && !state.panelOpen && !state.creatorOpen && !interaction && !wheelOpen;
     bar.hidden = !show;
     if (!show) return;
     var fish = byId("btn-fish");
@@ -5434,6 +5434,266 @@
     if (wake) wake.addEventListener("click", function () { setSleeping(false); });
   }
 
+  /* ------------------------------ 个人动作 -------------------------------- */
+
+  var SOLO_ACTIONS = [
+    { id: "spin", name: "转个圈", caption: "裙摆转成了一朵花", theme: "#F2D3D8", duration: 2600 },
+    { id: "flip", name: "后空翻", caption: "稳稳落地，假装很简单", theme: "#CFE8F0", duration: 2800 },
+    { id: "dance", name: "跳一支舞", caption: "今天的风刚好当伴奏", theme: "#E8DDF2", duration: 3000 },
+    { id: "jump", name: "蹦蹦跳跳", caption: "把开心写在脚尖上", theme: "#EAF2D2", duration: 2400 },
+    { id: "sit", name: "坐一会儿", caption: "什么都不做也很舒服", theme: "#F2E6D2", duration: 2600 },
+    { id: "peace", name: "比个耶", caption: "这一格留给你", theme: "#F8E2A8", duration: 2200 },
+    { id: "kiss", name: "飞吻", caption: "啵，接住", theme: "#F2D6E0", duration: 2400 },
+    { id: "pose", name: "摆个造型", caption: "咔嚓，这张最好看", theme: "#D6ECF0", duration: 2500 }
+  ];
+
+  var soloAction = null;
+  var soloMenuOpen = false;
+  var soloPhotoTimer = null;
+
+  function soloActionById(id) {
+    for (var i = 0; i < SOLO_ACTIONS.length; i++) if (SOLO_ACTIONS[i].id === id) return SOLO_ACTIONS[i];
+    return null;
+  }
+
+  function closeSoloMenu() {
+    soloMenuOpen = false;
+    var menu = byId("solo-menu");
+    if (menu) menu.hidden = true;
+  }
+
+  function openSoloMenu() {
+    if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping || soloAction) return;
+    hidePondMenu();
+    hideEmoteMenu();
+    soloMenuOpen = true;
+    var grid = byId("solo-grid");
+    if (grid) {
+      grid.innerHTML = SOLO_ACTIONS.map(function (action) {
+        return '<button class="solo-btn" type="button" data-solo="' + action.id + '">' + esc(action.name) + "</button>";
+      }).join("");
+    }
+    var menu = byId("solo-menu");
+    if (menu) menu.hidden = false;
+  }
+
+  function soloPose() {
+    if (!soloAction) return null;
+    var p = Math.min(1, (performance.now() - soloAction.start) / soloAction.duration);
+    var pose = { rotate: 0, scaleX: 1, scaleY: 1, offsetY: 0 };
+    if (soloAction.id === "spin") {
+      pose.rotate = p * Math.PI * 4;
+    } else if (soloAction.id === "flip") {
+      pose.scaleY = Math.cos(p * Math.PI * 2);
+      pose.offsetY = -Math.sin(p * Math.PI) * 20;
+    } else if (soloAction.id === "dance") {
+      pose.rotate = Math.sin(p * Math.PI * 8) * 0.13;
+      pose.offsetY = -Math.abs(Math.sin(p * Math.PI * 8)) * 2;
+    } else if (soloAction.id === "jump") {
+      pose.offsetY = -Math.abs(Math.sin(p * Math.PI * 3)) * 20;
+    } else if (soloAction.id === "sit") {
+      pose.scaleY = 0.74;
+      pose.offsetY = 8;
+    } else {
+      pose.offsetY = -Math.abs(Math.sin(p * Math.PI * 2)) * 2;
+    }
+    return pose;
+  }
+
+  function soloActionLabel(action, p) {
+    var left = Math.max(0, Math.ceil((1 - p) * action.duration / 1000));
+    return action.name + " · " + left + "s";
+  }
+
+  function paintSoloPhoto(action) {
+    var canvas = byId("action-photo-canvas");
+    var profile = activeProfile();
+    if (!canvas || !profile) return;
+    var ctx2 = canvas.getContext("2d");
+    ctx2.imageSmoothingEnabled = false;
+    ctx2.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx2.fillStyle = action.theme || "#F2D3D8";
+    ctx2.fillRect(0, 0, canvas.width, canvas.height);
+    ctx2.fillStyle = "rgba(255,255,255,.55)";
+    for (var i = 0; i < 8; i++) {
+      ctx2.fillRect(12 + i * 18, 16 + (i % 3) * 9, 10, 2);
+    }
+    ctx2.fillStyle = "rgba(75,58,58,.12)";
+    ctx2.fillRect(0, 154, canvas.width, 20);
+    ctx2.fillStyle = "#FFFDF6";
+    ctx2.fillRect(10, 10, canvas.width - 20, 164);
+    ctx2.strokeStyle = "rgba(75,58,58,.38)";
+    ctx2.lineWidth = 2;
+    ctx2.strokeRect(10, 10, canvas.width - 20, 164);
+
+    var set = spriteSetFor(profile.gender, profile.lookId, profile.skin);
+    var sprite = set ? set[0] : null;
+    if (sprite) {
+      ctx2.save();
+      ctx2.translate(canvas.width / 2, 138);
+      if (action.id === "spin") ctx2.rotate(0.22);
+      else if (action.id === "flip") { ctx2.scale(1, -0.55); ctx2.translate(0, -20); }
+      else if (action.id === "dance") ctx2.rotate(-0.1);
+      else if (action.id === "jump") ctx2.translate(0, -15);
+      else if (action.id === "sit") { ctx2.scale(1, 0.8); ctx2.translate(0, 6); }
+      var scale = 4;
+      ctx2.drawImage(sprite, -sprite.width * scale / 2, -sprite.height * scale, sprite.width * scale, sprite.height * scale);
+      ctx2.restore();
+      ctx2.fillStyle = "rgba(35,31,34,.16)";
+      ctx2.fillRect(canvas.width / 2 - 32, 140, 64, 5);
+    }
+
+    function star(x, y, size, color) {
+      ctx2.fillStyle = color;
+      ctx2.fillRect(x, y, size, size);
+      ctx2.fillRect(x - size, y, size, size);
+      ctx2.fillRect(x + size, y, size, size);
+      ctx2.fillRect(x, y - size, size, size);
+      ctx2.fillRect(x, y + size, size, size);
+    }
+    function heart(x, y, color) {
+      ctx2.fillStyle = color;
+      ctx2.fillRect(x, y, 4, 4);
+      ctx2.fillRect(x + 3, y, 4, 4);
+      ctx2.fillRect(x, y + 3, 10, 4);
+      ctx2.fillRect(x + 2, y + 6, 6, 3);
+      ctx2.fillRect(x + 4, y + 9, 2, 2);
+    }
+    if (action.id === "kiss") {
+      heart(30, 52, "#D95D70");
+      heart(118, 42, "#E87A8A");
+      heart(102, 88, "#D95D70");
+    } else if (action.id === "dance") {
+      ctx2.fillStyle = "#6B5B80";
+      ctx2.font = "18px monospace";
+      ctx2.fillText("♪", 34, 54);
+      ctx2.fillText("♪", 112, 82);
+      ctx2.fillText("♫", 118, 44);
+    } else if (action.id === "peace" || action.id === "jump") {
+      star(36, 45, 3, "#FFF3C4");
+      star(118, 58, 2, "#FFF3C4");
+      star(94, 30, 2, "#FFFFFF");
+    } else if (action.id === "spin") {
+      ctx2.strokeStyle = "rgba(75,58,58,.35)";
+      ctx2.lineWidth = 2;
+      ctx2.beginPath();
+      ctx2.arc(canvas.width / 2, 100, 42, 0.4, 5.2);
+      ctx2.stroke();
+    } else if (action.id === "flip") {
+      ctx2.fillStyle = "rgba(75,58,58,.28)";
+      ctx2.fillRect(36, 68, 18, 2);
+      ctx2.fillRect(112, 72, 16, 2);
+    } else if (action.id === "pose") {
+      ctx2.fillStyle = "rgba(255,255,255,.75)";
+      ctx2.fillRect(116, 22, 22, 16);
+      ctx2.fillStyle = "rgba(75,58,58,.4)";
+      ctx2.fillRect(122, 27, 10, 6);
+    } else if (action.id === "sit") {
+      ctx2.fillStyle = "rgba(75,58,58,.16)";
+      ctx2.fillRect(48, 138, 64, 5);
+    }
+
+    ctx2.fillStyle = "rgba(75,58,58,.5)";
+    ctx2.font = "9px monospace";
+    ctx2.fillText("600 DAYS · " + action.name, 16, 168);
+  }
+
+  function showSoloPhoto(action) {
+    if (!action) return;
+    var card = byId("action-photo");
+    var title = byId("action-photo-title");
+    var caption = byId("action-photo-caption");
+    paintSoloPhoto(action);
+    if (title) title.textContent = action.name;
+    if (caption) caption.textContent = action.caption || "";
+    if (card) {
+      card.hidden = false;
+      void card.offsetWidth;
+      card.classList.add("is-show");
+    }
+    if (soloPhotoTimer) clearTimeout(soloPhotoTimer);
+    soloPhotoTimer = setTimeout(function () {
+      if (card) card.classList.remove("is-show");
+      setTimeout(function () { if (card) card.hidden = true; }, 300);
+    }, 2200);
+  }
+
+  function startSoloAction(id) {
+    var action = soloActionById(id);
+    if (!action || soloAction || isSleeping) return;
+    closeSoloMenu();
+    closePanel();
+    soloAction = { id: action.id, action: action, start: performance.now(), duration: action.duration, photoShown: false };
+    player.path = [];
+    player.pending = null;
+    player.walking = false;
+    var banner = byId("solo-banner");
+    var text = byId("solo-banner-text");
+    if (text) text.textContent = action.name;
+    if (banner) banner.hidden = false;
+    setTimeout(function () { if (soloAction) showSoloPhoto(action); }, 260);
+  }
+
+  function finishSoloAction() {
+    soloAction = null;
+    var banner = byId("solo-banner");
+    if (banner) banner.hidden = true;
+    var card = byId("action-photo");
+    if (card) card.classList.remove("is-show");
+    setTimeout(function () { if (card) card.hidden = true; }, 300);
+  }
+
+  function updateSoloAction() {
+    if (!soloAction) return;
+    var elapsed = performance.now() - soloAction.start;
+    var p = Math.min(1, elapsed / soloAction.duration);
+    var text = byId("solo-banner-text");
+    if (text) text.textContent = soloActionLabel(soloAction.action, p);
+    if (elapsed >= soloAction.duration) finishSoloAction();
+  }
+
+  function drawSoloEffects(x, y) {
+    if (!soloAction) return;
+    var p = Math.min(1, (performance.now() - soloAction.start) / soloAction.duration);
+    var id = soloAction.id;
+    if (id === "kiss") {
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      var heart = sprites.heart;
+      if (heart) {
+        for (var i = 0; i < 3; i++) {
+          var hx = x - 24 + i * 20 + Math.sin(p * 8 + i) * 6;
+          var hy = y - 26 - p * 26 - i * 7;
+          ctx.drawImage(heart, Math.round(hx), Math.round(hy), 7, 6);
+        }
+      }
+      ctx.restore();
+    } else if (id === "dance") {
+      ctx.save();
+      ctx.fillStyle = "rgba(107,91,128,.85)";
+      ctx.font = "10px monospace";
+      ctx.fillText("♪", Math.round(x) + 13, Math.round(y) - 24 - p * 14);
+      ctx.fillText("♫", Math.round(x) - 22, Math.round(y) - 10 - p * 10);
+      ctx.restore();
+    } else if (id === "peace" || id === "jump" || id === "spin" || id === "flip") {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,243,196,.9)";
+      for (var s = 0; s < 4; s++) {
+        var ang = p * Math.PI * 2 + s * Math.PI / 2;
+        var sx = x + Math.cos(ang) * 22;
+        var sy = y - 22 + Math.sin(ang) * 12;
+        ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+      }
+      ctx.restore();
+    } else if (id === "pose") {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,249,240,.9)";
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.restore();
+    }
+  }
+
   /* ------------------------------ 面板外壳 -------------------------------- */
 
   function helpHtml() {
@@ -5449,6 +5709,7 @@
     clearProfileDmPoll();
     hideEmoteMenu();
     hidePondMenu();
+    closeSoloMenu();
     state.panelOpen = true;
     panelToken++;
     var loc = (C.locations && C.locations[id]) || { name: id, sub: "" };
@@ -5720,7 +5981,7 @@
   /* ------------------------------ 更新 ------------------------------------ */
 
   function updatePlayer(dt) {
-    if (state.panelOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
+    if (state.panelOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping || soloAction || soloMenuOpen) return;
 
     var dx = 0, dy = 0;
     if (keys.left) dx -= 1;
@@ -5945,6 +6206,7 @@
     var sprite = avatarSprite(frame);
     if (!sprite) return;
     var sailing = player.sailing;
+    var pose = soloPose();
 
     if (sailing) {
       drawBoat(x, y, state.time);
@@ -5952,7 +6214,18 @@
     } else {
       ctx.fillStyle = "rgba(35,31,34,.22)";
       ctx.fillRect(Math.round(x) - 9, Math.round(y) + 11, 18, 3);
-      drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4 + bob, player.facing);
+      if (pose) {
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(y) + pose.offsetY);
+        if (pose.rotate) ctx.rotate(pose.rotate);
+        ctx.scale(pose.scaleX || 1, pose.scaleY || 1);
+        ctx.imageSmoothingEnabled = false;
+        drawSprite(sprite, -sprite.width / 2, -sprite.height + 4 + bob, player.facing);
+        ctx.restore();
+        drawSoloEffects(x, y);
+      } else {
+        drawSprite(sprite, x - sprite.width / 2, y - sprite.height + 4 + bob, player.facing);
+      }
     }
     if (isSleeping) drawSleepZ(x, y, state.time);
   }
@@ -6326,6 +6599,8 @@
 
   function onCanvasTap(event) {
     if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
+    if (soloAction) return;
+    if (soloMenuOpen) { closeSoloMenu(); return; }
     event.preventDefault();
     var wx = 0, wy = 0;
     if (event.touches && event.touches[0]) {
@@ -6346,6 +6621,11 @@
     var coinSpot = coinAt(wx, wy);
     if (coinSpot !== null) {
       collectCoin(coinSpot);
+      return;
+    }
+
+    if (!player.sailing && Math.hypot(wx - player.x, wy - player.y) < 18) {
+      openSoloMenu();
       return;
     }
 
@@ -6421,7 +6701,7 @@
     window.addEventListener("keydown", function (event) {
       var key = event.key;
       if (key === "Control") ctrlDown = true;
-      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping) return;
+      if (state.panelOpen || state.creatorOpen || interaction || wheelOpen || gateOpen || weatherAdminOpen || isSleeping || soloAction || soloMenuOpen) return;
       if (key === "ArrowLeft" || key === "a" || key === "A") { keys.left = true; event.preventDefault(); }
       else if (key === "ArrowRight" || key === "d" || key === "D") { keys.right = true; event.preventDefault(); }
       else if (key === "ArrowUp" || key === "w" || key === "W") { keys.up = true; event.preventDefault(); }
@@ -6465,6 +6745,7 @@
     updateWeatherAdminVisibility();
     if (!state.panelOpen && !state.creatorOpen) {
       updatePlayer(dt);
+      updateSoloAction();
       updatePets(dt);
       updateIslanders(dt);
       updateRemotes(dt);
@@ -6549,6 +6830,13 @@
     if (wheelClose) wheelClose.addEventListener("click", closeWheel);
     var wakeButton = byId("btn-wake");
     if (wakeButton) wakeButton.addEventListener("click", function () { setSleeping(false); });
+    var soloGrid = byId("solo-grid");
+    if (soloGrid) soloGrid.addEventListener("click", function (event) {
+      var button = event.target.closest ? event.target.closest("[data-solo]") : null;
+      if (button) startSoloAction(button.getAttribute("data-solo"));
+    });
+    var soloClose = byId("solo-close");
+    if (soloClose) soloClose.addEventListener("click", closeSoloMenu);
     var returnButton = byId("btn-return-dock");
     if (returnButton) returnButton.addEventListener("click", function () { returnToDock(false); });
     var weatherAdminButton = byId("btn-weather-admin");
@@ -6587,7 +6875,7 @@
     setInterval(function () { if (activeProfile()) loadCoinSpots(); }, 60000);
 
     // 调试用（不影响页面）
-    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, playWakeUp: playWakeUp, generateSkinFromImage: generateSkinFromImage, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
+    window.__ISLAND_DEBUG = { player: player, state: state, buildings: buildings, cam: cam, view: view, openPanel: openPanel, apiSend: apiSend, apiCheck: apiCheck, shells: shells, feedPond: feedPond, collectShell: collectShell, fishJumps: fishJumps, characters: characters, getActiveProfile: activeProfile, setActiveProfile: setActiveProfile, showCreator: showCreator, islanders: islanders, pets: pets, waterAtPixel: waterAtPixel, remotes: remotes, gather: gather, getPlayerData: loadPlayerData, collectCoin: collectCoin, loadCoinSpots: loadCoinSpots, sendChat: sendChatText, applyWeather: applyWeather, openWeatherAdmin: openWeatherAdmin, setSleeping: setSleeping, playWakeUp: playWakeUp, generateSkinFromImage: generateSkinFromImage, openSoloMenu: openSoloMenu, startSoloAction: startSoloAction, openMediaGate: openMediaGate, returnToDock: returnToDock, checkBlessingNotice: checkBlessingNotice, openPanel: openPanel, teleportWithCtrl: teleportWithCtrl, petById: petById, openPanel: openPanel, selectedPet: function () { return selectedPetId; }, openPet: function (id) { selectedPetId = id; openPanel("pet"); }, syncIsland: syncIsland, startPresenceSync: startPresenceSync, getIslandSession: getIslandSession, sendEmote: sendEmote, openEmoteMenu: openEmoteMenu };
   }
 
   if (document.readyState === "loading") {

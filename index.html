@@ -9,7 +9,7 @@
   <meta name="description" content="胡宇航与张思雅的像素纪念小岛：一起在岛上走走、翻照片、看电影、写心情。">
   <link rel="canonical" href="./index.html">
   <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABI0lEQVR42u2bMQ7CMAxFbQsWJs7EYZg5CjOH4UxMLB1gR61I27hJ7ZexalP95x81cfVVZozh/frIDsbxdNbSezWK6KUwLLL4Eg0aVXipGyyL+CltlkX8lEaT5MMyVX9Mq2UT/wuBJZAdgGa0Pw4AAAAAAAAAAAAAABCRQ4uXPu+P0euX2zX2VnhKeEsQmwAoFd4ChPUqfu2zXQCoIcAbAp/Bnqu/hQtwQO/V93YBDgAAAAAAgNrDYw/vdS7AAV4T16yY56kQB3hOXqNy3j0BdwesEbBFQ4SWWIvf42mbouwEAQAAAAAAAAAAAAB6AjAnYCQBEyQ4AAAzc3bRAlS2JGwYKT3GElgaOY2SHbQ1udsIwUmNHp39V1SrlcLea3has8fnv4Rievh2yilOAAAAAElFTkSuQmCC">
-  <link rel="stylesheet" href="./pixel.css?v=28">
+  <link rel="stylesheet" href="./pixel.css?v=29">
 </head>
 <body>
   <div id="island-stage">
@@ -56,6 +56,24 @@
         <button class="pixel-btn small" id="pond-fish" type="button">湖边钓鱼</button>
         <button class="pixel-btn small" id="pond-feed" type="button">喂鱼</button>
         <button class="emote-close" id="pond-close" type="button" aria-label="关闭">×</button>
+      </div>
+    </div>
+
+    <div class="solo-menu" id="solo-menu" hidden>
+      <div class="solo-menu-head">
+        <span class="solo-menu-title">做点什么</span>
+        <button class="solo-menu-close" id="solo-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="solo-grid" id="solo-grid"></div>
+    </div>
+
+    <div class="solo-banner" id="solo-banner" hidden><span id="solo-banner-text"></span></div>
+
+    <div class="action-photo" id="action-photo" hidden>
+      <div class="action-photo-card">
+        <canvas id="action-photo-canvas" width="160" height="200"></canvas>
+        <p class="action-photo-title" id="action-photo-title"></p>
+        <p class="action-photo-caption" id="action-photo-caption"></p>
       </div>
     </div>
 
@@ -247,7 +265,7 @@
     <div class="noscript-note">这座小岛需要 JavaScript 才能逛。请在浏览器里开启 JavaScript。</div>
   </noscript>
 
-  <script src="./content.js?v=33"></script>
-  <script src="./pixel.js?v=32" defer></script>
+  <script src="./content.js?v=35"></script>
+  <script src="./pixel.js?v=33" defer></script>
 </body>
 </html>
