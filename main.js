@@ -1290,25 +1290,28 @@
     load();
   }
 
-  /* ------------------------------- 每日签到 -------------------------------- */
+  /* ------------------------------- 我们的日常 ------------------------------ */
 
   function initDaily() {
     var root = document.getElementById("daily");
     if (!root) return;
 
-    var date = todayISO();
-    var apiMode = false;
-    var scene = document.getElementById("daily-scene");
-    var sceneMoods = document.getElementById("scene-moods");
-    var recentEl = document.getElementById("daily-recent");
-    var dateEl = document.getElementById("daily-date");
-    var storageKey = "600days-checkins";
-    var weekday = "日一二三四五六";
+    var titleEl = document.getElementById("calendar-title");
+    var gridEl = document.getElementById("calendar-grid");
+    var dayTitleEl = document.getElementById("day-title");
+    var moodInputs = {
+      host: document.querySelector('.mood-input[data-who="host"]'),
+      partner: document.querySelector('.mood-input[data-who="partner"]')
+    };
+
+    var today = todayISO();
     var now = new Date();
-    if (dateEl) {
-      dateEl.textContent = now.getFullYear() + "." + pad2(now.getMonth() + 1) + "." + pad2(now.getDate()) +
-        " · 周" + weekday.charAt(now.getDay());
-    }
+    var monthDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    var selected = today;
+    var days = {};
+    var apiMode = false;
+    var storageKey = "600days-checkins";
+    var weekdayNames = ["日", "一", "二", "三", "四", "五", "六"];
 
     function localLoadAll() {
       try {
@@ -1321,141 +1324,179 @@
       try { localStorage.setItem(storageKey, JSON.stringify(all)); } catch (error) {}
     }
 
-    function buildLocalState(key, all) {
-      var recent = [];
-      for (var i = 6; i >= 0; i--) {
-        var day = new Date();
-        day.setDate(day.getDate() - i);
-        var dayKey = todayISO(day);
-        var record = all[dayKey] || {};
-        recent.push({
-          date: dayKey,
-          host: !!(record.host && record.host.done),
-          partner: !!(record.partner && record.partner.done)
+    function monthKey(date) {
+      return date.getFullYear() + "-" + pad2(date.getMonth() + 1);
+    }
+
+    function monthLabel(date) {
+      return date.getFullYear() + " 年 " + (date.getMonth() + 1) + " 月";
+    }
+
+    function dateLabel(iso) {
+      var parts = iso.split("-");
+      var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return Number(parts[1]) + " 月 " + Number(parts[2]) + " 日 · 周" + weekdayNames[date.getDay()];
+    }
+
+    function dayRecord(date) {
+      return days[date] || { date: date, host: null, partner: null };
+    }
+
+    function loadMonth() {
+      var key = monthKey(monthDate);
+      fetch("./api/checkin?month=" + key, { cache: "no-store" })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) {
+          if (!data || !data.ok || !Array.isArray(data.days)) throw new Error("no api");
+          apiMode = true;
+          days = {};
+          data.days.forEach(function (day) { days[day.date] = day; });
+          renderCalendar();
+          renderDay();
+        })
+        .catch(function () {
+          apiMode = false;
+          days = {};
+          var all = localLoadAll();
+          Object.keys(all).forEach(function (date) {
+            if (date.indexOf(key + "-") !== 0) return;
+            days[date] = {
+              date: date,
+              host: all[date].host ? { mood: all[date].host.mood || "", time: all[date].host.time || "" } : null,
+              partner: all[date].partner ? { mood: all[date].partner.mood || "", time: all[date].partner.time || "" } : null
+            };
+          });
+          renderCalendar();
+          renderDay();
         });
-      }
-      var today = all[key] || {};
-      return { host: today.host || null, partner: today.partner || null, recent: recent };
     }
 
-    function renderRecent(items) {
-      if (!recentEl) return;
-      recentEl.innerHTML = (items || []).map(function (item) {
-        var both = item.host && item.partner;
-        var cls = both ? "" : item.host ? "is-host" : item.partner ? "is-partner" : "is-empty";
-        return '<span class="recent-dot ' + cls + '" title="' + esc(item.date) + '"></span>';
-      }).join("");
+    function renderCalendar() {
+      if (!gridEl) return;
+      if (titleEl) titleEl.textContent = monthLabel(monthDate);
+
+      var first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+      var startOffset = (first.getDay() + 6) % 7;
+      var start = new Date(first);
+      start.setDate(1 - startOffset);
+      var cells = [];
+
+      for (var i = 0; i < 42; i++) {
+        var date = new Date(start);
+        date.setDate(start.getDate() + i);
+        var iso = todayISO(date);
+        var inMonth = date.getMonth() === monthDate.getMonth();
+        var record = dayRecord(iso);
+        var hostMood = record.host && record.host.mood;
+        var partnerMood = record.partner && record.partner.mood;
+        var cls = "calendar-cell";
+        if (!inMonth) cls += " is-outside";
+        if (iso === today) cls += " is-today";
+        if (iso === selected) cls += " is-selected";
+        if (hostMood || partnerMood) cls += " has-mood";
+        cells.push(
+          '<button class="' + cls + '" type="button" data-date="' + iso + '">' +
+            '<span class="calendar-day">' + date.getDate() + "</span>" +
+            '<span class="calendar-dots">' +
+              (hostMood ? '<i class="dot host"></i>' : "") +
+              (partnerMood ? '<i class="dot partner"></i>' : "") +
+            "</span></button>"
+        );
+      }
+      gridEl.innerHTML = cells.join("");
     }
 
-    function renderCard(who, record) {
-      var card = document.getElementById("daily-" + who);
-      if (!card) return;
-      var done = !!(record && record.done);
-      card.classList.toggle("is-done", done);
-      var status = $(".daily-status", card);
-      var button = $(".daily-btn", card);
-      var input = $(".daily-mood-input", card);
-      if (status) {
-        if (done) {
-          var time = "";
-          if (record.time) {
-            try {
-              time = new Date(record.time).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-            } catch (error) {}
-          }
-          status.textContent = time ? "到了 " + time : "到了";
-        } else {
-          status.textContent = "还没到";
-        }
-      }
-      if (button) {
-        button.disabled = done;
-        button.textContent = done ? "今天到了" : "我到了";
-      }
-      if (input && record && record.mood && document.activeElement !== input) {
-        input.value = record.mood;
-      }
+    function renderDay() {
+      if (dayTitleEl) dayTitleEl.textContent = dateLabel(selected);
+      var record = dayRecord(selected);
+      var hostMood = record.host ? record.host.mood || "" : "";
+      var partnerMood = record.partner ? record.partner.mood || "" : "";
+      if (moodInputs.host && document.activeElement !== moodInputs.host) moodInputs.host.value = hostMood;
+      if (moodInputs.partner && document.activeElement !== moodInputs.partner) moodInputs.partner.value = partnerMood;
     }
 
-    function applyState(data) {
-      data = data || {};
-      renderCard("host", data.host);
-      renderCard("partner", data.partner);
-      var both = !!(data.host && data.host.done && data.partner && data.partner.done);
-      if (scene) {
-        scene.hidden = !both;
-        if (both) {
-          scene.classList.add("is-on");
-          if (sceneMoods) {
-            var lines = [];
-            if (data.host.mood) lines.push("宇航：" + data.host.mood);
-            if (data.partner.mood) lines.push("思雅：" + data.partner.mood);
-            sceneMoods.textContent = lines.join("　　");
-          }
-        } else {
-          scene.classList.remove("is-on");
-        }
-      }
-      renderRecent(data.recent);
-    }
-
-    async function mark(who, mood) {
+    async function saveMood(who, mood) {
       if (apiMode) {
         try {
           var response = await fetch("./api/checkin", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date: date, who: who, mood: mood || "" })
+            body: JSON.stringify({ date: selected, who: who, mood: mood })
           });
           var data = await response.json();
           if (!response.ok || !data.ok) throw new Error("failed");
-          applyState(data);
+          days[selected] = data.day;
+          renderCalendar();
+          toast("记下了");
         } catch (error) {
-          toast("签到失败，稍后再试", "error");
+          toast("没保存上，再试一次", "error");
         }
         return;
       }
       var all = localLoadAll();
-      var record = all[date] || {};
-      var previous = record[who] || {};
-      record[who] = {
-        done: true,
-        mood: mood || previous.mood || "",
-        time: previous.time || new Date().toISOString()
-      };
-      all[date] = record;
+      var record = all[selected] || {};
+      record[who] = { mood: mood, time: new Date().toISOString() };
+      all[selected] = record;
       localSaveAll(all);
-      applyState(buildLocalState(date, all));
+      days[selected] = {
+        date: selected,
+        host: record.host ? { mood: record.host.mood || "", time: record.host.time || "" } : null,
+        partner: record.partner ? { mood: record.partner.mood || "", time: record.partner.time || "" } : null
+      };
+      renderCalendar();
+      toast("记下了（只存在这台设备）");
     }
 
-    root.addEventListener("click", function (event) {
-      var markBtn = event.target.closest(".daily-btn");
-      if (markBtn && !markBtn.disabled) {
-        mark(markBtn.getAttribute("data-who"), "");
-        return;
-      }
-      var moodBtn = event.target.closest(".daily-mood-btn");
-      if (moodBtn) {
-        var who = moodBtn.getAttribute("data-who");
-        var card = document.getElementById("daily-" + who);
-        var input = card ? $(".daily-mood-input", card) : null;
-        if (input) {
-          mark(who, input.value.trim());
-          toast("心情记下了");
+    if (gridEl) {
+      gridEl.addEventListener("click", function (event) {
+        var cell = event.target.closest(".calendar-cell");
+        if (!cell) return;
+        var iso = cell.getAttribute("data-date");
+        var date = new Date(iso + "T00:00:00");
+        if (date.getMonth() !== monthDate.getMonth() || date.getFullYear() !== monthDate.getFullYear()) {
+          monthDate = new Date(date.getFullYear(), date.getMonth(), 1);
+          selected = iso;
+          loadMonth();
+          return;
         }
-      }
+        selected = iso;
+        renderCalendar();
+        renderDay();
+      });
+    }
+
+    $$(".cal-nav").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var direction = button.getAttribute("data-cal");
+        monthDate = new Date(monthDate.getFullYear(), monthDate.getMonth() + (direction === "prev" ? -1 : 1), 1);
+        selected = todayISO(monthDate);
+        loadMonth();
+      });
     });
 
-    fetch("./api/checkin?date=" + date, { cache: "no-store" })
-      .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (data) {
-        if (!data || !data.ok) throw new Error("no api");
-        apiMode = true;
-        applyState({ host: data.host, partner: data.partner, recent: data.recent });
-      })
-      .catch(function () {
-        applyState(buildLocalState(date, localLoadAll()));
+    Object.keys(moodInputs).forEach(function (who) {
+      var input = moodInputs[who];
+      if (!input) return;
+      var last = "";
+      input.addEventListener("focus", function () {
+        var record = dayRecord(selected);
+        last = record[who] ? record[who].mood || "" : "";
       });
+      input.addEventListener("blur", function () {
+        var value = input.value.trim();
+        if (value === last) return;
+        last = value;
+        saveMood(who, value);
+      });
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          input.blur();
+        }
+      });
+    });
+
+    loadMonth();
   }
 
   /* --------------------------------- 启动 ---------------------------------- */

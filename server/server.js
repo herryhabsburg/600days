@@ -449,37 +449,40 @@ function handleSettingsPost(req, res) {
   });
 }
 
-/* -------------------------------- 每日签到 ------------------------------- */
+/* -------------------------------- 我们的日常 ------------------------------ */
 
-function checkinState(date) {
+function checkinRecord(record) {
+  if (!record) return null;
+  return { mood: record.mood || "", time: record.time || "" };
+}
+
+function checkinDay(date) {
   const all = loadCheckins();
   const record = all[date] || {};
-  const recent = [];
-  for (let i = 6; i >= 0; i--) {
-    const day = new Date();
-    day.setDate(day.getDate() - i);
-    const key = localDateString(day);
-    const item = all[key] || {};
-    recent.push({
-      date: key,
-      host: !!(item.host && item.host.done),
-      partner: !!(item.partner && item.partner.done)
-    });
-  }
-  return {
-    ok: true,
-    date: date,
-    host: record.host || null,
-    partner: record.partner || null,
-    both: !!(record.host && record.host.done && record.partner && record.partner.done),
-    recent: recent
-  };
+  return { date: date, host: checkinRecord(record.host), partner: checkinRecord(record.partner) };
+}
+
+function checkinMonth(month) {
+  const all = loadCheckins();
+  const days = [];
+  Object.keys(all).forEach(function (date) {
+    if (String(date).indexOf(month + "-") !== 0) return;
+    const record = all[date] || {};
+    days.push({ date: date, host: checkinRecord(record.host), partner: checkinRecord(record.partner) });
+  });
+  days.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  return { ok: true, month: month, days: days };
 }
 
 function handleCheckinGet(res, url) {
-  const date = url.searchParams.get("date") || localDateString();
-  if (!isValidDate(date)) return sendJson(res, 400, { ok: false, error: "bad date" });
-  sendJson(res, 200, checkinState(date));
+  const date = url.searchParams.get("date");
+  if (date) {
+    if (!isValidDate(date)) return sendJson(res, 400, { ok: false, error: "bad date" });
+    return sendJson(res, 200, { ok: true, day: checkinDay(date) });
+  }
+  const month = url.searchParams.get("month") || localDateString().slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(month)) return sendJson(res, 400, { ok: false, error: "bad month" });
+  sendJson(res, 200, checkinMonth(month));
 }
 
 function handleCheckinPost(req, res) {
@@ -503,15 +506,10 @@ function handleCheckinPost(req, res) {
 
     const all = loadCheckins();
     const record = all[date] || {};
-    const previous = record[who] || {};
-    record[who] = {
-      done: true,
-      mood: mood || previous.mood || "",
-      time: previous.time || new Date().toISOString()
-    };
+    record[who] = { mood: mood, time: new Date().toISOString() };
     all[date] = record;
     saveCheckins(all);
-    sendJson(res, 200, checkinState(date));
+    sendJson(res, 200, { ok: true, day: checkinDay(date) });
   });
 }
 
